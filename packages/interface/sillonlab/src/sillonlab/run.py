@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, List, Optional, overload
 
 from silloncommon.access_log import record_read
 from silloncore.engine import (
@@ -627,6 +627,11 @@ class RunCollection:
 
     def __iter__(self):
         return iter(self._runs)
+
+    @overload
+    def __getitem__(self, key:int|str) -> Run: ...
+    @overload
+    def __getitem__(self, key:slice) -> "RunCollection": ...
 
     def __getitem__(self, key):
         if isinstance(key, str):

@@ -1,0 +1,10 @@
+{
+  "venvPath": ".",
+  "venv": ".venv",
+  "extraPaths": [
+    "packages/pyapi/src",
+    "packages/core/src",
+    "packages/common/src",
+    "packages/interface/sillonlab/src"
+  ]
+}
