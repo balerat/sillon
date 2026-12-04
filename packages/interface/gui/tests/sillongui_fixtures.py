@@ -1,0 +1,113 @@
+"""Shared fixtures. Not a conftest: pyapi tests import their own `conftest`
+by name, and a second module called that shadows it under `make test`."""
+
+import h5py
+import numpy as np
+import pytest
+import toml
+from PySide6.QtCore import QItemSelectionModel
+from sqlmodel import Session, SQLModel, create_engine
+
+from silloncommon.database import SimulationTable, sqlite_url
+
+from sillongui.models.run_model import UUID_ROLE
+from sillongui.project import open_project
+from sillongui.views.main_window import MainWindow
+
+PROJECT_ID = "9c0ffee0-0000-4000-8000-000000000001"
+SOURCE = "import sillonpy as sp\nprint('hello')\n"
+# Logged by the runs that have a glob (the first and the last).
+RESULTS = {"score": "score", "coef": "coef", "curve": "curve", "field": "field"}
+PARAMETERS = {
+    "lr": 0.1,
+    "optimizer": "adam",
+    # A heavy array parameter: the database keeps only this marker.
+    "big_param": {
+        "__sillon_array_ref__": True, "pointer": "big_param",
+        "shape": [1000], "dtype": "float64",
+    },
+}
+
+RUNS = [
+    # (uuid, name, date, status) — oldest first
+    ("aaaaaaaa-0000-0000-0000-000000000001", "first_run", "2026-06-01-10:00:00", "SUCCESS"),
+    ("aaaaaaaa-0000-0000-0000-000000000002", "second_run", "2026-06-02-10:00:00", "FAILED"),
+    ("aaaaaaaa-0000-0000-0000-000000000003", "third_run", "2026-06-03-10:00:00", "SUCCESS"),
+]
+
+
+@pytest.fixture()
+def project_dir(tmp_path):
+    """A minimal project; the space and '#' exercise the read-only URI."""
+    root = tmp_path / "my project #1"
+    sillon_dir = root / ".sillon"
+    sillon_dir.mkdir(parents=True)
+    (root / "analysis").mkdir()
+    toml.dump(
+        {"Environment": {"project_id": PROJECT_ID, "project_name": "lattice"}},
+        open(sillon_dir / "config.toml", "w"),
+    )
+    engine = create_engine(sqlite_url(sillon_dir / "database.sql"))
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as session:
+        for uuid, name, date, status in RUNS:
+            has_glob = uuid != RUNS[1][0]
+            session.add(
+                SimulationTable(
+                    uuid=uuid, name=name, date=date, status=status,
+                    parameters=PARAMETERS if has_glob else {"lr": 0.2},
+                    results=RESULTS if has_glob else {}, meta_data={},
+                    tag=[], note=[], hashes={}, runtime="0:00:01",
+                    platform="python", hostname="testhost", organisation="",
+                    author="tester", project="lattice", sillonversion="2.1.2",
+                )
+            )
+        session.commit()
+    engine.dispose()
+
+    # Arrays for the first and last runs; the middle one logged none.
+    for uuid in (RUNS[0][0], RUNS[2][0]):
+        glob_dir = sillon_dir / "glob" / uuid
+        glob_dir.mkdir(parents=True)
+        with h5py.File(glob_dir / "glob.hdf5", "w") as g:
+            g.create_dataset("result/score", data=0.25)
+            g.create_dataset("result/coef", data=np.array([1.5, -2.0, 3.25]))
+            g.create_dataset("result/curve", data=np.linspace(0, 1, 50))
+            g.create_dataset("result/field", data=np.arange(64.0).reshape(8, 8))
+            g.create_dataset("parameter/big_param", data=np.arange(1000.0))
+            g.create_dataset("metadata/main_source", data=SOURCE)
+    return root
+
+
+@pytest.fixture()
+def runs():
+    """The fixture project's runs: `(uuid, name, date, status)`, oldest first."""
+    return RUNS
+
+
+@pytest.fixture()
+def project_id():
+    return PROJECT_ID
+
+
+@pytest.fixture()
+def source():
+    """The main source recorded for the runs that have a glob."""
+    return SOURCE
+
+
+def open_window(qtbot, project_dir):
+    window = MainWindow(open_project(project_dir))
+    qtbot.addWidget(window)
+    qtbot.waitUntil(lambda: window.proxy.rowCount() == 3, timeout=5000)
+    return window
+
+
+def select_runs(window, *uuids):
+    """Selects exactly the rows of these runs, like a (ctrl-)click would."""
+    selection = window.run_view.selectionModel()
+    selection.clearSelection()
+    for row in range(window.proxy.rowCount()):
+        index = window.proxy.index(row, 0)
+        if index.data(UUID_ROLE) in uuids:
+            selection.select(index, QItemSelectionModel.Select | QItemSelectionModel.Rows)

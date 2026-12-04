@@ -17,11 +17,40 @@ from silloncommon.database import get_engine, migrate_schema, sqlite_url
 resolve_storage_root = project_config.resolve_storage_root
 
 
-def resolve_engine(project_path):
-    """Connects to a project's SQLite database, wherever it was created.
+def resolve_db_path(project_path) -> Path:
+    """Where a project's SQLite database is, wherever it was created.
 
     Handles both the default layout (`.sillon/database.sql`) and layouts
-    produced with a custom storage root.
+    produced with a custom storage root. Split from `resolve_engine` so a
+    read-only reader (the GUI) opens exactly the file the CLI would.
+
+    Args:
+        project_path (str | Path): The project root (folder containing `.sillon`).
+
+    Raises:
+        FileNotFoundError: If no database can be located for the project.
+
+    Returns:
+        Path: The database file.
+    """
+    project_path = Path(project_path).expanduser().resolve()
+    default = project_path / ".sillon" / "database.sql"
+    if default.exists():
+        return default
+
+    storage_root = resolve_storage_root(project_path)
+    for candidate in (
+        storage_root / "database.sql",
+        storage_root / ".sillon" / "database.sql",
+    ):
+        if candidate.exists():
+            return candidate
+
+    raise FileNotFoundError(f"No sillon database found for project {project_path}")
+
+
+def resolve_engine(project_path):
+    """Connects to a project's SQLite database, wherever it was created.
 
     Args:
         project_path (str | Path): The project root (folder containing `.sillon`).
@@ -33,20 +62,10 @@ def resolve_engine(project_path):
         Engine: A SQLAlchemy engine connected to the project database.
     """
     project_path = Path(project_path).expanduser().resolve()
-    sillon_dir = project_path / ".sillon"
-
-    if (sillon_dir / "database.sql").exists():
+    db_path = resolve_db_path(project_path)
+    if db_path == project_path / ".sillon" / "database.sql":
         return get_engine(project_path)
-
-    storage_root = resolve_storage_root(project_path)
-    for candidate in (
-        storage_root / "database.sql",
-        storage_root / ".sillon" / "database.sql",
-    ):
-        if candidate.exists():
-            return migrate_schema(create_engine(sqlite_url(candidate)))
-
-    raise FileNotFoundError(f"No sillon database found for project {project_path}")
+    return migrate_schema(create_engine(sqlite_url(db_path)))
 
 
 def resolve_project_name(project_path) -> str:

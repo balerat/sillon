@@ -5,7 +5,7 @@ install:
 	pip install -e ".[dev]"
 
 test:
-	pytest ./packages/common/tests/ ./packages/pyapi/tests/ ./packages/core/tests/ ./packages/interface/sillonlab/tests/ ./packages/interface/cli/tests/
+	pytest ./packages/common/tests/ ./packages/pyapi/tests/ ./packages/core/tests/ ./packages/interface/sillonlab/tests/ ./packages/interface/cli/tests/ ./packages/interface/gui/tests/
 
 # Same suite over the loopback-TCP transport, i.e. the one Windows uses.
 # Lets you exercise the Windows IPC path without a Windows machine.

@@ -1,0 +1,153 @@
+"""The project the GUI is looking at, opened read-only.
+
+The GUI never writes to a project. `sillonlab.Project` and `resolve_engine`
+both migrate the schema on open (and sillonlab re-registers moved projects),
+so the GUI builds its own read-only engine on the same database file and then
+calls the same engine query functions the CLI uses.
+"""
+
+import logging
+import math
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import quote
+
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
+
+from silloncommon import project_config
+from silloncore.engine import (
+    get_project_context,
+    get_run_snapshot,
+    load_run_result,
+    load_run_source,
+)
+from silloncore.glob import glob_descriptors
+from silloncore.project_paths import resolve_db_path, resolve_project_name
+
+__all__ = [
+    "ProjectHandle",
+    "ArraySummary",
+    "open_project",
+    "glob_path",
+    "load_runs",
+    "load_run_details",
+]
+
+logger = logging.getLogger(__name__)
+
+# Arrays up to this many elements are read and shown; bigger ones are
+# described from their HDF5 header and left to the Data tab.
+SMALL_ARRAY = 20
+
+
+@dataclass(frozen=True)
+class ProjectHandle:
+    """Where a project resolved to, and a read-only engine on its database."""
+
+    root: Path
+    storage_root: Path
+    db_path: Path
+    project_id: str
+    name: str
+    engine: Engine
+
+
+def readonly_engine(db_path: Path) -> Engine:
+    """A SQLAlchemy engine that SQLite itself refuses to write through."""
+    # Percent-encoded: a space or `#` in the path would otherwise break the URI.
+    path = quote(Path(db_path).as_posix(), safe="/:")
+    return create_engine(f"sqlite:///file:{path}?mode=ro&uri=true")
+
+
+def open_project(start=None) -> ProjectHandle:
+    """Resolves the project containing `start` (default: cwd), read-only.
+
+    Raises:
+        FileNotFoundError: If no project contains `start`, or it has no database.
+    """
+    start = Path(start or Path.cwd()).expanduser().resolve()
+    root = project_config.find_project_root(start)
+    if root is None:
+        raise FileNotFoundError(
+            f"Not a sillon project: no .sillon directory in {start} "
+            "or any directory above it."
+        )
+    db_path = resolve_db_path(root)
+    return ProjectHandle(
+        root=root,
+        storage_root=project_config.resolve_storage_root(root),
+        db_path=db_path,
+        project_id=project_config.project_id(root),
+        name=resolve_project_name(root),
+        engine=readonly_engine(db_path),
+    )
+
+
+def glob_path(project: ProjectHandle, uuid: str) -> Path:
+    """A run's HDF5 glob — the same location `silloncore.glob` reads."""
+    return project.storage_root / "glob" / uuid / "glob.hdf5"
+
+
+def load_runs(project: ProjectHandle) -> list[dict]:
+    """Every run of the project as `sillon list` sees it, oldest first."""
+    return get_project_context(project.engine)["runs"]
+
+
+@dataclass(frozen=True)
+class ArraySummary:
+    """An array too big for a table cell: what it is, not what it holds."""
+
+    dtype: str
+    shape: tuple
+
+    def __str__(self):
+        return f"{self.dtype} array {self.shape}"
+
+
+def _parameter_value(value):
+    # Heavy parameter arrays live in the glob; the database keeps a marker
+    # that already carries the shape and dtype, so there is nothing to read.
+    if isinstance(value, dict) and value.get("__sillon_array_ref__"):
+        return ArraySummary(value.get("dtype", "?"), tuple(value.get("shape", ())))
+    return value
+
+
+def load_run_details(project: ProjectHandle, uuid: str) -> dict:
+    """A run's parameters, results and main source, ready for display.
+
+    Values come from the same engine functions `sillon show` uses. A result
+    that cannot be read becomes its exception, logged, rather than failing
+    the whole run.
+
+    Returns:
+        dict: `{"name", "parameters": [(name, value)], "results": [(name,
+            value)], "source": str | None}`.
+    """
+    snapshot = get_run_snapshot(project.engine, uuid)
+    if snapshot is None:
+        raise LookupError(f"Run {uuid} is not in {project.db_path}.")
+
+    stored = glob_descriptors(project.storage_root, uuid, "result")
+    results = []
+    names = list(snapshot["results"])
+    names += [name for name in snapshot["artifacts"] if name not in snapshot["results"]]
+    for name in names:
+        info = stored.get(name)
+        if info is not None and math.prod(info["shape"]) > SMALL_ARRAY:
+            results.append((name, ArraySummary(info["dtype"], info["shape"])))
+            continue
+        try:
+            results.append((name, load_run_result(project.storage_root, snapshot, name)))
+        except Exception as exc:
+            logger.exception("Could not read result %r of run %s", name, uuid)
+            results.append((name, exc))
+
+    return {
+        "name": snapshot["name"],
+        "parameters": [
+            (name, _parameter_value(value)) for name, value in snapshot["parameters"].items()
+        ],
+        "results": results,
+        "source": load_run_source(project.storage_root, snapshot),
+    }

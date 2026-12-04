@@ -38,7 +38,8 @@ dependencies = [
 
 [project.optional-dependencies]
 analysis = ["pandas"]                 # sillonlab.to_dataframe lazy-imports pandas and guards
-dev = ["sillon[analysis]", "pytest", "psutil", "build", "twine"]  # psutil: daemon CPU/RSS assertions
+gui = ["PySide6", "silx", "matplotlib"]  # silx plots need matplotlib but do not depend on it
+dev = ["sillon[analysis,gui]", "pytest", "pytest-qt", "psutil", "build", "twine"]  # psutil: daemon CPU/RSS assertions
 docs = ["mkdocs-material>=9.5.0", "mkdocstrings[python]>=0.24.0"]
 
 [project.urls]
@@ -49,6 +50,7 @@ Issues = "https://github.com/balerat/sillon/issues"
 [project.scripts]
 sillon = "silloncli.main:cli"
 sillon-server-daemon = "silloncore.server.main:main"
+sillon-gui = "sillongui.app:main"
 
 [tool.setuptools.dynamic]
 version = {attr = "silloncommon.__version__"}
@@ -60,4 +62,5 @@ where = [
   "packages/pyapi/src",
   "packages/interface/cli/src",
   "packages/interface/sillonlab/src",
+  "packages/interface/gui/src",
 ]
