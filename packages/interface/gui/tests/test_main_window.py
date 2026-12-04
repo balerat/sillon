@@ -92,3 +92,18 @@ def test_a_failed_load_is_shown_not_swallowed(qtbot, project_dir, monkeypatch):
 
     qtbot.waitUntil(lambda: window.findChild(QMessageBox) is not None, timeout=5000)
     assert "database is on fire" in window.findChild(QMessageBox).detailedText()
+
+
+def test_runtime_reads_well_and_sorts_by_value(qtbot, project_dir):
+    from sillongui.models.run_model import format_runtime
+
+    assert [format_runtime(v) for v in ("0.0476", "32.5000607", "251.9", "7389.2", "0:00:01")] == [
+        "48 ms", "32.5 s", "4 min 11 s", "2 h 03 min", "0:00:01",
+    ]
+
+    window = MainWindow(open_project(project_dir))
+    qtbot.addWidget(window)
+    _wait_for_rows(qtbot, window, 3)
+    window.run_view.sortByColumn(4, main_window.Qt.AscendingOrder)  # Params: 1, 3, 3
+    counts = [window.proxy.index(row, 4).data() for row in range(3)]
+    assert counts == ["1", "3", "3"]

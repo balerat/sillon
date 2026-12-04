@@ -52,10 +52,14 @@ def project_dir(tmp_path):
     with Session(engine) as session:
         for uuid, name, date, status in RUNS:
             has_glob = uuid != RUNS[1][0]
+            is_last = uuid == RUNS[2][0]
             session.add(
                 SimulationTable(
                     uuid=uuid, name=name, date=date, status=status,
-                    parameters=PARAMETERS if has_glob else {"lr": 0.2},
+                    parameters=(
+                        {**PARAMETERS, "lr": 0.05} if is_last
+                        else PARAMETERS if has_glob else {"lr": 0.2}
+                    ),
                     results=RESULTS if has_glob else {}, meta_data={},
                     tag=[], note=[], hashes={}, runtime="0:00:01",
                     platform="python", hostname="testhost", organisation="",
@@ -70,7 +74,8 @@ def project_dir(tmp_path):
         glob_dir = sillon_dir / "glob" / uuid
         glob_dir.mkdir(parents=True)
         with h5py.File(glob_dir / "glob.hdf5", "w") as g:
-            g.create_dataset("result/score", data=0.25)
+            # The last run differs from the first in `lr` and `score` only.
+            g.create_dataset("result/score", data=0.3 if uuid == RUNS[2][0] else 0.25)
             g.create_dataset("result/coef", data=np.array([1.5, -2.0, 3.25]))
             g.create_dataset("result/curve", data=np.linspace(0, 1, 50))
             g.create_dataset("result/field", data=np.arange(64.0).reshape(8, 8))

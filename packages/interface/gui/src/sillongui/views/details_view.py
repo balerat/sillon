@@ -1,7 +1,7 @@
 """The Params, Results and Source tabs: one run's values, as text."""
 
 import numpy as np
-from PySide6.QtGui import QBrush, QFontDatabase, QPalette
+from PySide6.QtGui import QBrush, QFont, QFontDatabase
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
 )
 
+from sillongui import theme
 from sillongui.project import ArraySummary
 
 __all__ = ["ValueTable", "SourceView", "format_value"]
@@ -38,22 +39,33 @@ class ValueTable(QTableWidget):
         self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.horizontalHeader().setStretchLastSection(True)
         self.setWordWrap(False)
+        self.setAlternatingRowColors(True)
+        self.setShowGrid(False)
 
     def set_rows(self, rows) -> None:
         self.setRowCount(0)
         self.setRowCount(len(rows))
-        muted = QBrush(self.palette().color(QPalette.PlaceholderText))
+        dim = QBrush(theme.color("dim"))
+        bold = QFont()
+        bold.setBold(True)
+        italic = QFont()
+        italic.setItalic(True)
         for row, (name, value) in enumerate(rows):
             text = format_value(value)
             cell = QTableWidgetItem(text)
             cell.setToolTip(text)
             if isinstance(value, ArraySummary):
-                cell.setForeground(muted)
+                cell.setForeground(dim)
+                cell.setFont(italic)
                 cell.setToolTip(f"{text} — too big for a cell; browse it in the Data tab.")
             elif isinstance(value, Exception):
                 cell.setText(f"error: {text}")
-                cell.setForeground(QBrush("red"))
-            self.setItem(row, 0, QTableWidgetItem(str(name)))
+                cell.setForeground(QBrush(theme.color("bad")))
+            # As the CLI's cards: bold dim labels, spray values.
+            name_cell = QTableWidgetItem(str(name))
+            name_cell.setFont(bold)
+            name_cell.setForeground(dim)
+            self.setItem(row, 0, name_cell)
             self.setItem(row, 1, cell)
 
 

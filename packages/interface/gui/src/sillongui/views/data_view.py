@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QLabel, QSplitter, QStackedWidget, QVBoxLayout, QW
 from silx.gui.data.DataViewerFrame import DataViewerFrame
 from silx.gui.hdf5 import Hdf5TreeView
 
+from sillongui import theme
 from sillongui.project import ProjectHandle, glob_path
 from sillongui.views.errors import show_error
 from sillongui.workers.task import run_in_pool
@@ -38,7 +39,10 @@ class DataView(QWidget):
         # A viewer: no dropping files in, no rearranging them.
         model.setFileDropEnabled(False)
         model.setFileMoveEnabled(False)
+        self.tree.setAlternatingRowColors(True)
         self.viewer = DataViewerFrame()
+        # silx paints its plots white; restyle each view as the viewer builds it.
+        self.viewer.displayedViewChanged.connect(lambda *_: theme.style_plots(self.viewer))
         self.tree.selectionModel().selectionChanged.connect(self._show_selected_node)
 
         splitter = QSplitter(Qt.Horizontal)
@@ -47,7 +51,7 @@ class DataView(QWidget):
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([250, 550])
 
-        self.message = QLabel(alignment=Qt.AlignCenter)
+        self.message = QLabel(alignment=Qt.AlignCenter, objectName="emptyState")
         self.message.setWordWrap(True)
         self.stack = QStackedWidget()
         self.stack.addWidget(self.message)

@@ -16,6 +16,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
 from silloncommon import project_config
+from silloncore.engine import diff as engine_diff
+from silloncore.engine import export_bundle
 from silloncore.engine import (
     get_project_context,
     get_run_snapshot,
@@ -32,9 +34,16 @@ __all__ = [
     "glob_path",
     "load_runs",
     "load_run_details",
+    "diff_runs",
+    "export_runs",
+    "MAX_LOAD_BYTES",
 ]
 
 logger = logging.getLogger(__name__)
+
+# The most the GUI reads from disk for any one array. Bigger ones are
+# described from their HDF5 header instead (a diff marks them "not compared").
+MAX_LOAD_BYTES = 100 * 1024 * 1024
 
 # Arrays up to this many elements are read and shown; bigger ones are
 # described from their HDF5 header and left to the Data tab.
@@ -151,3 +160,35 @@ def load_run_details(project: ProjectHandle, uuid: str) -> dict:
         "results": results,
         "source": load_run_source(project.storage_root, snapshot),
     }
+
+
+def diff_runs(project: ProjectHandle, baseline: str, target: str) -> dict:
+    """`sillon diff baseline target`, reading no array over MAX_LOAD_BYTES.
+
+    Returns:
+        dict: `silloncore.diff.diff_runs`'s result.
+    """
+    return engine_diff(project.engine, project.storage_root, baseline, target, MAX_LOAD_BYTES)
+
+
+def export_runs(project: ProjectHandle, uuids: list, folder, with_data: bool) -> dict:
+    """`sillon export` of these runs into `folder`, under the engine's own name.
+
+    Writes the bundle file only. Files are streamed into it, never loaded.
+
+    Returns:
+        dict: `{"path", "runs", "bytes", "with_data", "skipped_data"}`.
+    """
+    # Created first: the engine treats a `dest` that is not an existing
+    # directory as a file name (its trailing-slash check never fires, as
+    # `Path` drops the slash), so a new folder would become the bundle file.
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    return export_bundle(
+        project.engine,
+        project.storage_root,
+        project.root,
+        run_names=list(uuids),
+        dest=folder,
+        with_data=with_data,
+    )
