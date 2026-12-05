@@ -373,6 +373,8 @@ __all__ = [
     "print_projects",
     "print_code_versions",
     "print_code_version_files",
+    "print_code_version_runs",
+    "print_code_version_diff",
     "print_diff",
     "print_source_diff",
     "print_diff_across",
@@ -484,6 +486,69 @@ def print_code_version_files(detail: dict) -> None:
             title=f"version · {short_id(detail['logic_version'])}",
         )
     )
+
+
+def print_code_version_runs(detail: dict) -> None:
+    """Prints a `silloncore.engine.get_code_version_runs` payload."""
+    table = themed_table(padding=(0, 2))
+    table.add_column("Run", style=f"bold {c('spray')}", overflow="fold", ratio=1)
+    table.add_column("Status")
+    table.add_column("Date", style=S_DIM)
+    table.add_column("Tags", style=c("wake"))
+    for run in detail["runs"]:
+        table.add_row(
+            Text(run["name"]),
+            status_text(run["status"]),
+            relative_time(run["date"]) if run["date"] else "—",
+            ", ".join(str(t) for t in run["tags"]) or "—",
+        )
+    count = len(detail["runs"])
+    summary = f"{count} run{'s' if count != 1 else ''} used this version"
+    if detail.get("partial"):
+        summary += " — entry script only"
+    subtitle = Text(summary, style=f"italic {c('ember')}")
+    console.print(
+        themed_panel(
+            Group(subtitle, Text(""), table),
+            title=f"version · {short_id(detail['logic_version'])}",
+        )
+    )
+
+
+_CODE_STATUS = {
+    "added": ("added", "#6FCF8E"),
+    "removed": ("removed", "#E06C75"),
+    "changed": ("logic changed", "#E06C75"),
+    "constants": ("constants only", None),
+    "cosmetic": ("comments or formatting", None),
+}
+
+
+def print_code_version_diff(result: dict) -> None:
+    """Prints a `silloncore.engine.diff_code_versions` payload: which files
+    moved, then the unified source diff."""
+    old, new = (short_id(v) for v in result["versions"])
+    moved = {n: f for n, f in result["files"].items() if f["status"] != "same"}
+    title = f"{old} → {new}"
+    if not moved:
+        console.print(themed_panel(
+            Text("The two versions have the same source.", style=S_DIM), title=title))
+        return
+
+    table = themed_table(padding=(0, 2))
+    table.add_column("File", style=f"bold {c('spray')}", overflow="fold", ratio=1)
+    table.add_column("Change")
+    table.add_column("", style=S_DIM)
+    for name, info in moved.items():
+        label, colour = _CODE_STATUS.get(info["status"], (info["status"], None))
+        note = "source not recorded" if info["missing"] else ""
+        table.add_row(Text(name), Text(label, style=colour or c("ember")), note)
+    same = len(result["files"]) - len(moved)
+    subtitle = Text(f"{same} file(s) unchanged", style=f"italic {c('slate')}")
+    if any(result.get("partial") or ()):
+        subtitle.append(" — a version recovered by --backfill covers its entry script only")
+    console.print(themed_panel(Group(table, Text(""), subtitle), title=title))
+    print_source_diff(result["source_diff"])
 
 
 def _fmt_delta(pct):

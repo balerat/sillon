@@ -1453,6 +1453,22 @@ def get_code_versions(engine) -> list:
     return out
 
 
+def _find_code_version(groups: list, logic_version: str) -> dict:
+    """The one group of `get_code_versions` whose version starts with `logic_version`."""
+    matches = [
+        group
+        for group in groups
+        if group["logic_version"] and group["logic_version"].startswith(logic_version)
+    ]
+    if not matches:
+        raise LookupError(f"No code version matching '{logic_version}'.")
+    if len(matches) > 1:
+        raise LookupError(
+            f"'{logic_version}' matches {len(matches)} code versions — use more characters."
+        )
+    return matches[0]
+
+
 def get_code_version_files(engine, logic_version: str) -> dict:
     """The per-file hashes of one code version.
 
@@ -1466,22 +1482,99 @@ def get_code_version_files(engine, logic_version: str) -> dict:
     Returns:
         dict: `{"logic_version": str, "files": {name: {hashes}}, "run_count": int}`.
     """
-    matches = [
-        group
-        for group in get_code_versions(engine)
-        if group["logic_version"] and group["logic_version"].startswith(logic_version)
-    ]
-    if not matches:
-        raise LookupError(f"No code version matching '{logic_version}'.")
-    if len(matches) > 1:
-        raise LookupError(
-            f"'{logic_version}' matches {len(matches)} code versions — use more characters."
-        )
-    group = matches[0]
+    group = _find_code_version(get_code_versions(engine), logic_version)
     return {
         "logic_version": group["logic_version"],
         "files": group["files"],
         "run_count": group["run_count"],
+    }
+
+
+def get_code_version_runs(engine, logic_version: str) -> dict:
+    """Every run that one code version produced, newest first.
+
+    Args:
+        engine (Engine): The active SQLAlchemy database engine.
+        logic_version (str): A full version hash or an unambiguous prefix.
+
+    Raises:
+        LookupError: If no version matches, or a prefix matches several.
+
+    Returns:
+        dict: `{"logic_version", "partial", "files", "runs"}`, where each run
+            is `{"name", "uuid", "date", "status", "tags"}`.
+    """
+    group = _find_code_version(get_code_versions(engine), logic_version)
+    entries = [e for e in select_run_index(engine) if e.get("logic_version") == group["logic_version"]]
+    entries.sort(key=lambda e: e.get("when") or "", reverse=True)
+    return {
+        "logic_version": group["logic_version"],
+        "partial": group["partial"],
+        "files": group["files"],
+        "runs": [
+            {
+                "name": e["name"],
+                "uuid": e["uuid"],
+                "date": e.get("date"),
+                "status": e.get("status"),
+                "tags": list(e.get("tag") or []),
+            }
+            for e in entries
+        ],
+    }
+
+
+def diff_code_versions(engine, storage_root, version_a: str, version_b: str) -> dict:
+    """The source change between two code versions, file by file.
+
+    Texts come from the project's source store. An entry script logged before
+    the store kept it is read from a run of that version instead.
+
+    Args:
+        engine (Engine): The active SQLAlchemy database engine.
+        storage_root (str | Path): The project storage root.
+        version_a (str): The baseline version (hash or unambiguous prefix).
+        version_b (str): The version compared with it.
+
+    Raises:
+        LookupError: If either version cannot be found unambiguously.
+
+    Returns:
+        dict: `{"versions": (a, b), "partial": (bool, bool)}` plus the keys of
+            `silloncore.diff.compare_code`: `files` (name -> `status`, `diff`,
+            `missing`), `constants_differ` and `source_diff`.
+    """
+    from silloncore.diff import compare_code
+
+    groups = get_code_versions(engine)
+    group_a = _find_code_version(groups, version_a)
+    group_b = _find_code_version(groups, version_b)
+    index = select_run_index(engine)
+
+    def main_of(group):
+        def load():
+            for entry in index:
+                if entry.get("logic_version") == group["logic_version"]:
+                    text = load_run_source(storage_root, entry)
+                    if text is not None:
+                        return text
+            return None
+
+        return load
+
+    compared = compare_code(
+        storage_root,
+        group_a["files"],
+        group_b["files"],
+        group_a["logic_version"][:8],
+        group_b["logic_version"][:8],
+        main_a=main_of(group_a),
+        main_b=main_of(group_b),
+    )
+    return {
+        "versions": (group_a["logic_version"], group_b["logic_version"]),
+        "partial": (group_a["partial"], group_b["partial"]),
+        **compared,
     }
 
 

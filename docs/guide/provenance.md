@@ -148,6 +148,10 @@ $ sillon versions
   744e82d9     63   Aug 25       Sep 28          —       all code
 ```
 
+Then `sillon versions f10236bb list` names the runs one version produced, and
+`sillon versions diff f10236bb 744e82d9` shows what changed in the code between
+two, line by line.
+
 That is what lets you answer *"which of my runs used the code from before I
 fixed that bug?"* — see **[Code versions](code-versions.md)** for the full
 guide.
@@ -301,6 +305,20 @@ $ sillon versions 744e82d9
   run.py              cf6d74aa   46a8ba01
   lattice/ham.py      f220bf39   ffc5a3e8
 ```
+
+See the runs a version produced, and the lines that changed between two:
+
+```bash
+$ sillon versions f10236bb list        # the 72 runs of the old code
+$ sillon versions diff f10236bb 744e82d9
+--- lattice/ham.py @ f10236bb
++++ lattice/ham.py @ 744e82d9
+-    H = kinetic - potential
++    H = kinetic + potential
+```
+
+From a notebook: `project.version_runs("f10236bb")` and
+`project.version_diff("f10236bb", "744e82d9")`.
 
 ### Filtering by version
 

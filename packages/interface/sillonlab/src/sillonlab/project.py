@@ -19,6 +19,8 @@ from silloncore.engine import (
     rename_run as engine_rename_run,
     trace as engine_trace,
     get_code_versions as engine_code_versions,
+    get_code_version_runs as engine_code_version_runs,
+    diff_code_versions as engine_diff_code_versions,
     prune_runs as engine_prune,
     get_project_context,
     diff as engine_diff,
@@ -408,6 +410,70 @@ class Project:
                 recent first.
         """
         return engine_code_versions(self.engine)
+
+    def version_runs(self, version: str) -> "RunCollection":
+        """The runs one code version produced, newest first.
+
+        The notebook counterpart of `sillon versions <version> list`.
+
+        Example:
+            ```python
+            buggy = project.version_runs("c8d012")
+            print(len(buggy), "runs used the code with the bug")
+            for run in buggy:
+                print(run.name)
+            ```
+
+        Args:
+            version (str): A version hash or an unambiguous prefix.
+
+        Raises:
+            LookupError: If no version matches, or a prefix matches several.
+
+        Returns:
+            RunCollection: The runs, loaded lazily like any query result.
+        """
+        detail = engine_code_version_runs(self.engine, version)
+        return RunCollection(
+            [
+                Run(name=run["name"], engine=self.engine, storage_root=self.storage_root)
+                for run in detail["runs"]
+            ]
+        )
+
+    def version_diff(self, old: str, new: str, show: bool = True) -> dict:
+        """The source change between two code versions, file by file.
+
+        The notebook counterpart of `sillon versions diff <old> <new>`.
+
+        Example:
+            ```python
+            versions = project.versions()
+            change = project.version_diff(versions[1]["logic_version"],
+                                          versions[0]["logic_version"])
+            print(change["files"]["model.py"]["diff"])
+            ```
+
+        Args:
+            old (str): The baseline version (hash or unambiguous prefix).
+            new (str): The version compared with it.
+            show (bool): Print the summary and the coloured diff.
+
+        Raises:
+            LookupError: If either version cannot be found unambiguously.
+
+        Returns:
+            dict: `{"versions", "partial", "files", "constants_differ",
+                "source_diff"}`; each file is `{"status", "diff", "missing"}`,
+                status being added, removed, changed, constants, cosmetic or
+                same.
+        """
+        result = engine_diff_code_versions(self.engine, self.storage_root, old, new)
+        if show:
+            from silloncore.display import print_code_version_diff
+
+            print_code_version_diff(result)
+        return result
 
     def prune(self, run_names=None, before=None, keep_metadata: bool = True) -> dict:
         """Frees disk space by deleting the stored data of selected runs.

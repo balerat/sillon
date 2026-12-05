@@ -3,7 +3,13 @@
 import time
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QFontDatabase, QSyntaxHighlighter, QTextCharFormat
+from PySide6.QtGui import (
+    QBrush,
+    QFontDatabase,
+    QSyntaxHighlighter,
+    QTextCharFormat,
+    QTextCursor,
+)
 from PySide6.QtWidgets import (
     QHeaderView,
     QPlainTextEdit,
@@ -85,6 +91,23 @@ _RESULT_CHANGE = {
 }
 
 
+_CODE_CHANGE = {
+    "changed": "logic changed",
+    "constants": "constants differ",
+    "cosmetic": "cosmetic",
+    "added": "only in target",
+    "removed": "only in baseline",
+    "same": "same",
+}
+
+
+def _code_change(info: dict) -> str:
+    change = _CODE_CHANGE.get(info["status"], info["status"])
+    if info.get("missing"):
+        change += " (source not recorded)"
+    return change
+
+
 def _result_change(entry: dict) -> str:
     status = entry["status"]
     if status in _RESULT_CHANGE:
@@ -107,6 +130,8 @@ class DiffView(QWidget):
         self.tree.setRootIsDecorated(False)
         self.tree.header().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.tree.header().setStretchLastSection(True)
+        self.tree.currentItemChanged.connect(self._follow_code_row)
+        self._diff_lines = {}  # file name -> first line of its hunks in source_diff
 
         self.source_diff = QPlainTextEdit(readOnly=True)
         self.source_diff.setLineWrapMode(QPlainTextEdit.NoWrap)
@@ -119,7 +144,7 @@ class DiffView(QWidget):
         splitter = QSplitter(Qt.Vertical, objectName="inner")
         splitter.addWidget(self.tree)
         splitter.addWidget(self.source_diff)
-        splitter.setSizes([400, 150])
+        splitter.setSizes([300, 250])
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(splitter)
@@ -167,8 +192,15 @@ class DiffView(QWidget):
         else:
             verdict = "logic differs"
         section = self._section(f"Code — {verdict}")
+        parts, line, self._diff_lines = [], 0, {}
         for name, info in code["files"].items():
-            self._row(section, name, "", "", info["status"])
+            row = self._row(section, name, "", "", _code_change(info))
+            row.setData(0, Qt.UserRole, name)
+            if info.get("diff"):
+                self._diff_lines[name] = line
+                parts.append(info["diff"])
+                line += info["diff"].count("\n")
+                row.setToolTip(0, f"{name}: select to show its change below")
 
         context = {key: pair for key, pair in diff["context"].items() if pair}
         section = self._section(f"Context — {len(context)} differ")
@@ -177,9 +209,24 @@ class DiffView(QWidget):
             self._row(section, key, shown(old), shown(new), "changed")
 
         self.tree.expandAll()
-        self.source_diff.setPlainText(code["source_diff"])
+        text = "".join(parts) or code.get("source_diff", "")
+        self.source_diff.setPlainText(text)
         # No room spent on an empty pane; the Code section already says why.
-        self.source_diff.setVisible(bool(code["source_diff"]))
+        self.source_diff.setVisible(bool(text))
+
+    def show_file_change(self, name: str) -> bool:
+        """Scrolls the source diff to `name`'s first hunk; False if it has none."""
+        line = self._diff_lines.get(name)
+        if line is None:
+            return False
+        block = self.source_diff.document().findBlockByNumber(line)
+        self.source_diff.setTextCursor(QTextCursor(block))
+        self.source_diff.verticalScrollBar().setValue(line)
+        return True
+
+    def _follow_code_row(self, current, _previous) -> None:
+        if current is not None and current.data(0, Qt.UserRole):
+            self.show_file_change(current.data(0, Qt.UserRole))
 
     def _section(self, title) -> QTreeWidgetItem:
         item = QTreeWidgetItem([title])

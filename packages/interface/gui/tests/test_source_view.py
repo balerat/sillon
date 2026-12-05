@@ -125,3 +125,20 @@ def test_a_task_that_outlives_its_widget_is_dropped(qtbot):
 
     qtbot.waitUntil(lambda: len(runner) == 0, timeout=5000)
     assert delivered == []
+
+
+def test_an_entry_script_the_store_never_kept_comes_from_the_run(
+    qtbot, project_dir, runs, source
+):
+    # Runs logged before the source store: the code version names the entry
+    # script's hash, and only the run's own copy holds that text.
+    from silloncommon.codeversion import source_hash
+    from silloncommon.source_store import _path_for
+
+    _path_for(project_dir / ".sillon", source_hash(source)).unlink()
+    window = open_window(qtbot, project_dir)
+    select_runs(window, runs[0][0])
+    _wait_sources(qtbot, window, 3)
+
+    assert _files(window.source_view)[0] == "run.py"
+    assert window.source_view.code.toPlainText() == source

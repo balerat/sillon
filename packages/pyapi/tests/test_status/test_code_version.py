@@ -173,6 +173,62 @@ def test_sillon_itself_is_not_part_of_the_users_code_version():
     assert set(files) == {"run.py", "lattice/__init__.py", "lattice/ham.py"}
 
 
+def test_a_version_lists_the_runs_it_produced():
+    """`sillon versions <v> list`: which runs used this code."""
+    import sillonlab as sl
+    from silloncli.commands import versions as cli
+    from silloncore.engine import get_code_version_runs
+    from silloncore.project_paths import resolve_engine, resolve_storage_root
+
+    engine = resolve_engine(PROJECT)
+    version = _versions()["base"]
+
+    detail = get_code_version_runs(engine, version[:10])
+    assert detail["logic_version"] == version
+    assert {r["name"] for r in detail["runs"]} == {"base", "tuned", "commented"}
+
+    shown = cli.command(engine, resolve_storage_root(PROJECT), {"version": version[:10], "more": ["list"]})
+    assert {r["name"] for r in shown["runs"]} == {"base", "tuned", "commented"}
+
+    runs = sl.load_project(PROJECT).version_runs(version[:10])
+    assert sorted(r.name for r in runs) == ["base", "commented", "tuned"]
+
+
+def test_two_versions_diff_down_to_the_changed_line():
+    """`sillon versions diff <a> <b>`: what changed in the code itself."""
+    import sillonlab as sl
+    from silloncli.commands import versions as cli
+    from silloncore.engine import diff_code_versions
+    from silloncore.project_paths import resolve_engine, resolve_storage_root
+
+    engine, storage = resolve_engine(PROJECT), resolve_storage_root(PROJECT)
+    versions = _versions()
+
+    result = diff_code_versions(engine, storage, versions["base"][:10], versions["fixed"][:10])
+    ham = result["files"]["lattice/ham.py"]
+    assert ham["status"] == "changed" and not ham["missing"]
+    assert "-    return kinetic - potential" in ham["diff"]
+    assert "+    return kinetic + potential" in ham["diff"]
+    assert result["files"]["lattice/__init__.py"]["status"] == "same"
+    assert ham["diff"] in result["source_diff"]
+
+    shown = cli.command(engine, storage, {"version": "diff", "more": [versions["base"][:10], versions["fixed"][:10]]})
+    assert shown["files"]["lattice/ham.py"]["status"] == "changed"
+    assert cli.command(engine, storage, {"version": "diff", "more": ["only-one"]}) is None
+
+    lab = sl.load_project(PROJECT).version_diff(versions["base"][:10], versions["fixed"][:10], show=False)
+    assert lab["files"]["lattice/ham.py"]["diff"] == ham["diff"]
+
+
+def test_a_run_diff_carries_the_changed_lines_of_each_file():
+    import sillonlab as sl
+
+    diff = sl.load_project(PROJECT).diff("base", "fixed")
+    ham = diff["code"]["files"]["lattice/ham.py"]
+    assert ham["status"] == "changed"
+    assert "+    return kinetic + potential" in ham["diff"]
+
+
 # ==========================================
 #          recovering old runs
 # ==========================================

@@ -82,15 +82,20 @@ Values are parsed as Python literals, so `-p lr=0.01` compares as a float.
 ### `sillon versions` — group runs by the code that produced them
 
 ```bash
-sillon versions                # every code version in the project
-sillon versions c8d012         # the per-file breakdown of one version
-sillon versions --backfill     # recover versions for runs logged before this existed
+sillon versions                        # every code version in the project
+sillon versions c8d012                 # the per-file breakdown of one version
+sillon versions c8d012 list            # every run that version produced
+sillon versions diff f10236 c8d012     # the source change between two versions
+sillon versions --backfill             # recover versions for runs logged before this existed
 ```
 
 A run's code version covers its **entry script and your own modules**, hashed at
 the AST level with literal values normalised away — so a tuned constant
 (`N = 5` → `N = 4`) does *not* start a new version, while a changed expression
 does. See [Code versions](../guide/provenance.md#code-versions).
+
+`diff` takes the older version first and prints which files changed, then the
+unified diff of each, read from the project's source store.
 
 | Flag | Effect |
 |---|---|

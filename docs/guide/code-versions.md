@@ -57,6 +57,21 @@ $ sillon versions
 that differ only by a value you tuned. Three variants under one version means
 you ran the same program with three different settings.
 
+## Which runs used a version
+
+```bash
+$ sillon versions 744e82d9 list
+  63 runs used this version
+
+  Run          Status    Date      Tags
+  fit_63       SUCCESS   Sep 28    sweep
+  fit_62       SUCCESS   Sep 28    sweep
+  …
+```
+
+The run names to re-run, or to drop from a figure, once you know the version
+had a bug in it.
+
 ## Seeing which file moved
 
 ```bash
@@ -68,7 +83,25 @@ $ sillon versions 744e82d9
 ```
 
 Compare the `Logic` column against another version to find the one that changed.
-`sillon diff` does that comparison for you:
+`sillon versions diff` does that comparison for you, down to the lines:
+
+```bash
+$ sillon versions diff f10236bb 744e82d9
+  File              Change
+  lattice/ham.py    logic changed
+  2 file(s) unchanged
+
+--- lattice/ham.py @ f10236bb
++++ lattice/ham.py @ 744e82d9
+-    H = kinetic - potential
++    H = kinetic + potential
+```
+
+The texts come from the project's source store, or from a run's own copy of
+its entry script for runs logged before the store existed. A file whose text
+was kept nowhere is listed as "source not recorded", with no diff.
+
+Between two runs, `sillon diff` makes the same comparison:
 
 ```bash
 $ sillon diff fit_a fit_b
@@ -101,6 +134,14 @@ to it.
 current = project.versions()[0]["logic_version"]    # most recently used
 clean = project.query(fields={"logic_version": current})
 best = clean.sort_by("rmse")[:5]
+```
+
+The same two questions from a notebook:
+
+```python
+buggy = project.version_runs("f10236bb")             # a RunCollection
+change = project.version_diff("f10236bb", "744e82d9")  # prints, and returns
+print(change["files"]["lattice/ham.py"]["diff"])
 ```
 
 ## Runs logged before this existed

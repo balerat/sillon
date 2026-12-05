@@ -17,8 +17,9 @@ were not compared, rather than stalling a diff on a gigabyte.
 """
 
 import math
-from difflib import unified_diff
+from difflib import SequenceMatcher, unified_diff
 
+from silloncommon.codeversion import source_hash
 from silloncommon.source_store import read_source
 
 from silloncore.glob import glob_descriptors, read_glob
@@ -28,7 +29,7 @@ from silloncore.glob import glob_descriptors, read_glob
 # still covering most of what people actually compare.
 DEFAULT_MAX_COMPARE_BYTES = 64 * 1024 * 1024
 
-__all__ = ["diff_runs", "diff_across", "percent_delta", "DEFAULT_MAX_COMPARE_BYTES"]
+__all__ = ["diff_runs", "compare_code", "diff_across", "percent_delta", "DEFAULT_MAX_COMPARE_BYTES"]
 
 
 # ==========================================
@@ -172,61 +173,159 @@ def _code_files(snapshot) -> dict:
     return version.get("files") or {}
 
 
+# A version recovered by `backfill_code_versions` names its one file this way.
+ENTRY_PLACEHOLDER = "<entry script>"
+
+
+class _Lazy:
+    """A value computed on first use: a run's main source is an HDF5 read,
+    needed only when the source store lacks a file."""
+
+    def __init__(self, compute):
+        self._compute, self._done, self._value = compute, compute is None, None
+
+    def get(self):
+        if not self._done:
+            self._value, self._done = self._compute(), True
+        return self._value
+
+
+def _read_text(storage_root, hashes: dict, main: _Lazy):
+    """A file's text from the source store; for an entry script logged before
+    the store kept it, the run's own copy (same hash, same text)."""
+    digest = hashes.get("source_hash")
+    if not digest:
+        return None
+    text = read_source(storage_root, digest)
+    if text is None:
+        recorded = main.get()
+        if recorded is not None and source_hash(recorded) == digest:
+            text = recorded
+    return text
+
+
+# Below this, a placeholder and a file are unrelated scripts, not two versions of one.
+_SAME_SCRIPT = 0.5
+
+
+def _closest(storage_root, hashes: dict, main: _Lazy, candidates: dict, other_main: _Lazy):
+    """The candidate file most like the script behind `hashes`, if any is alike."""
+    for name, candidate in candidates.items():
+        if candidate.get("source_hash") == hashes.get("source_hash"):
+            return name
+    text = _read_text(storage_root, hashes, main)
+    if text is None:
+        return None
+    best, score = None, _SAME_SCRIPT
+    for name, candidate in candidates.items():
+        other = _read_text(storage_root, candidate, other_main)
+        if other is None:
+            continue
+        ratio = SequenceMatcher(None, text, other, autojunk=False).quick_ratio()
+        if ratio > score:
+            best, score = name, ratio
+    return best
+
+
+def _file_status(a: dict, b: dict) -> str:
+    if a.get("logic_hash") != b.get("logic_hash"):
+        return "changed"
+    if a.get("ast_hash") != b.get("ast_hash"):
+        return "constants"  # same program, different literals
+    if a.get("source_hash") != b.get("source_hash"):
+        return "cosmetic"  # comments or formatting only
+    return "same"
+
+
+def compare_code(storage_root, files_a: dict, files_b: dict, label_a: str, label_b: str,
+                 main_a=None, main_b=None) -> dict:
+    """Compares two sets of recorded code files, down to the changed lines.
+
+    Args:
+        storage_root: The project's storage root (holds the source store).
+        files_a, files_b (dict): `{name: {"source_hash", "ast_hash",
+            "logic_hash"}}`, as in `sillon.code.version`.
+        label_a, label_b (str): What each side is called in the diff headers
+            (a run name, a version prefix).
+        main_a, main_b (callable, optional): Return the side's recorded main
+            source, used when the store lacks the entry script. Called at most
+            once, and only when needed.
+
+    Returns:
+        dict: `{"files": {name: {"status", "diff", "missing"}},
+            "constants_differ", "source_diff"}`. `status` is one of
+            added, removed, changed, constants, cosmetic, same; `diff` is that
+            file's unified diff; `missing` is True when its text could not be
+            read, so no diff could be made.
+    """
+    mains = (_Lazy(main_a), _Lazy(main_b))
+    files_a, files_b = dict(files_a), dict(files_b)
+    # A backfilled version knows its entry script only as a placeholder: pair
+    # it with the file it most resembles on the other side rather than report
+    # one file removed and another added.
+    for this, other, sides in ((files_a, files_b, mains), (files_b, files_a, mains[::-1])):
+        if ENTRY_PLACEHOLDER in this and ENTRY_PLACEHOLDER not in other:
+            name = _closest(storage_root, this[ENTRY_PLACEHOLDER], sides[0],
+                            {n: h for n, h in other.items() if n not in this}, sides[1])
+            if name:
+                this[name] = this.pop(ENTRY_PLACEHOLDER)
+
+    files, diffs, constants = {}, [], False
+    for name in sorted(set(files_a) | set(files_b)):
+        a, b = files_a.get(name), files_b.get(name)
+        if a is None:
+            status = "added"
+        elif b is None:
+            status = "removed"
+        else:
+            status = _file_status(a, b)
+        constants = constants or status == "constants"
+        info = {"status": status, "diff": "", "missing": False}
+        if status != "same":
+            text_a = "" if a is None else _read_text(storage_root, a, mains[0])
+            text_b = "" if b is None else _read_text(storage_root, b, mains[1])
+            if text_a is None or text_b is None:
+                info["missing"] = True
+            else:
+                info["diff"] = "".join(
+                    unified_diff(
+                        text_a.splitlines(keepends=True),
+                        text_b.splitlines(keepends=True),
+                        fromfile="/dev/null" if a is None else f"{name} @ {label_a}",
+                        tofile="/dev/null" if b is None else f"{name} @ {label_b}",
+                    )
+                )
+                if info["diff"] and not info["diff"].endswith("\n"):
+                    info["diff"] += "\n"
+                diffs.append(info["diff"])
+        files[name] = info
+
+    return {"files": files, "constants_differ": constants, "source_diff": "".join(diffs)}
+
+
 def _diff_code(storage_root, snap_a, snap_b) -> dict:
     """Compare the code behind two runs, using the recorded version hashes.
 
     The useful distinction, and the reason code versions exist: *same logic,
     only a constant differs* is a comparable pair; a changed expression is not.
     """
+    from silloncore.engine import load_run_source
+
     files_a, files_b = _code_files(snap_a), _code_files(snap_b)
     version_a = snap_a.get("logic_version")
     version_b = snap_b.get("logic_version")
 
-    result = {
+    compared = compare_code(
+        storage_root, files_a, files_b, snap_a["name"], snap_b["name"],
+        main_a=lambda: load_run_source(storage_root, snap_a),
+        main_b=lambda: load_run_source(storage_root, snap_b),
+    )
+    return {
         "logic_version": (version_a, version_b),
         "same_logic": bool(version_a) and version_a == version_b,
         "known": bool(files_a or files_b or version_a or version_b),
-        "files": {},
-        "constants_differ": False,
-        "source_diff": "",
+        **compared,
     }
-
-    diffs = []
-    for name in sorted(set(files_a) | set(files_b)):
-        a, b = files_a.get(name), files_b.get(name)
-        if a is None:
-            result["files"][name] = {"status": "added"}
-            continue
-        if b is None:
-            result["files"][name] = {"status": "removed"}
-            continue
-
-        if a["logic_hash"] != b["logic_hash"]:
-            status = "changed"
-        elif a["ast_hash"] != b["ast_hash"]:
-            status = "constants"          # same program, different literals
-            result["constants_differ"] = True
-        elif a["source_hash"] != b["source_hash"]:
-            status = "cosmetic"           # comments or formatting only
-        else:
-            status = "same"
-        result["files"][name] = {"status": status}
-
-        if status in ("changed", "constants"):
-            text_a = read_source(storage_root, a["source_hash"])
-            text_b = read_source(storage_root, b["source_hash"])
-            if text_a is not None and text_b is not None:
-                diffs.extend(
-                    unified_diff(
-                        text_a.splitlines(keepends=True),
-                        text_b.splitlines(keepends=True),
-                        fromfile=f"{name} @ {snap_a['name']}",
-                        tofile=f"{name} @ {snap_b['name']}",
-                    )
-                )
-
-    result["source_diff"] = "".join(diffs)
-    return result
 
 
 # ==========================================

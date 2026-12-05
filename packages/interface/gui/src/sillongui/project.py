@@ -197,7 +197,12 @@ def _run_sources(project: ProjectHandle, snapshot: dict) -> list:
     for name, hashes in (version.get("files") or {}).items():
         digest = hashes.get("source_hash")
         text = read_source(project.storage_root, digest) if digest else None
-        files.append(SourceFile(name, text, digest is not None and digest == entry_hash))
+        entry = digest is not None and digest == entry_hash
+        if text is None and entry:
+            # Logged before the source store kept it: the run's own copy is
+            # the same text, as the hash says.
+            text = main
+        files.append(SourceFile(name, text, entry))
     if main and not any(f.entry for f in files):
         files.append(SourceFile("main script", main, True))
     return sorted(files, key=lambda f: (not f.entry, f.name.lower()))

@@ -124,7 +124,7 @@ of it.
 
 | Command | Does | Same as |
 |---|---|---|
-| **Diff** | compares two selected runs, the older one as the baseline | `sillon diff` |
+| **Diff** | compares two selected runs, the older one as the baseline; when the code differs, the changed lines are shown under the table, and selecting a file in the Code section jumps to its change | `sillon diff --source` |
 | **Export…** | bundles the selected runs into a folder you pick | `sillon export` |
 | **Rename…** | renames the selected run; a name already taken is refused | `sillon rename` |
 | **Delete…** | permanently deletes the selected runs and their data | `sillon delete` |

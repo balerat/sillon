@@ -168,3 +168,41 @@ def test_refresh_shows_new_runs_and_keeps_the_selection(qtbot, project_dir, runs
 
     assert window.run_list.proxy.index(0, 0).data() == "fourth_run"
     assert window.run_list.selected_uuids() == [runs[0][0]]
+
+
+def test_the_code_section_shows_and_points_at_each_files_change(qtbot):
+    from sillongui.views.output_view import DiffView
+
+    view = DiffView()
+    qtbot.addWidget(view)
+    model_diff = "--- model.py @ a\n+++ model.py @ b\n@@ -1 +1 @@\n-x = a - b\n+x = a + b\n"
+    run_diff = "--- run.py @ a\n+++ run.py @ b\n@@ -1 +1 @@\n-N = 5\n+N = 4\n"
+    files = {
+        "model.py": {"status": "changed", "diff": model_diff, "missing": False},
+        "run.py": {"status": "constants", "diff": run_diff, "missing": False},
+        "old.py": {"status": "changed", "diff": "", "missing": True},
+        "util.py": {"status": "same", "diff": "", "missing": False},
+    }
+    view.show_diff({
+        "runs": ({"name": "a"}, {"name": "b"}),
+        "parameters": {"changed": {}, "added": [], "removed": [], "unchanged": 0},
+        "results": {},
+        "code": {"known": True, "same_logic": False, "constants_differ": True,
+                 "files": files, "source_diff": model_diff + run_diff},
+        "context": {},
+    })
+
+    code = _children(view.section("Code — logic differs"))
+    assert code["model.py"][2] == "logic changed"
+    assert code["run.py"][2] == "constants differ"
+    assert code["old.py"][2] == "logic changed (source not recorded)"
+    assert code["util.py"][2] == "same"
+    assert view.source_diff.toPlainText() == model_diff + run_diff
+    assert view.source_diff.isVisibleTo(view)
+
+    section = view.section("Code")
+    run_row = next(section.child(i) for i in range(section.childCount())
+                   if section.child(i).text(0) == "run.py")
+    view.tree.setCurrentItem(run_row)  # selecting a file shows its change
+    assert view.source_diff.textCursor().block().text() == "--- run.py @ a"
+    assert not view.show_file_change("util.py")
