@@ -218,9 +218,11 @@ def _resolve_dest(dest, project_path, hostname: str) -> Path:
     """Where to write, accepting either a file or a directory."""
     if dest is None:
         return Path.cwd() / default_bundle_name(project_path, hostname)
+    # Read the trailing separator off the caller's text: `Path` drops it, and
+    # with it the only sign that `newdir/` (not there yet) is meant as a folder.
+    trailing_separator = isinstance(dest, str) and dest.endswith(("/", "\\"))
     dest = Path(dest).expanduser()
-    looks_like_dir = dest.is_dir() or str(dest).endswith(("/", "\\"))
-    if looks_like_dir:
+    if trailing_separator or dest.is_dir():
         return dest / default_bundle_name(project_path, hostname)
     return dest
 

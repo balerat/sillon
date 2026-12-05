@@ -6,9 +6,10 @@ import numpy as np
 import pytest
 import toml
 from PySide6.QtCore import QItemSelectionModel
-from sqlmodel import Session, SQLModel, create_engine
-
+from silloncommon.codeversion import source_hash
 from silloncommon.database import SimulationTable, sqlite_url
+from silloncommon.source_store import store_source
+from sqlmodel import Session, SQLModel, create_engine
 
 from sillongui.models.run_model import UUID_ROLE
 from sillongui.project import open_project
@@ -16,6 +17,10 @@ from sillongui.views.main_window import MainWindow
 
 PROJECT_ID = "9c0ffee0-0000-4000-8000-000000000001"
 SOURCE = "import sillonpy as sp\nprint('hello')\n"
+# The first run's own module, and one its code version names but the store lost.
+HELPER = 'def helper():\n    """Two\n    lines."""\n    return 42\n'
+LOST = "x = 1\n"
+
 # Logged by the runs that have a glob (the first and the last).
 RESULTS = {"score": "score", "coef": "coef", "curve": "curve", "field": "field"}
 PARAMETERS = {
@@ -26,6 +31,16 @@ PARAMETERS = {
         "__sillon_array_ref__": True, "pointer": "big_param",
         "shape": [1000], "dtype": "float64",
     },
+}
+
+CODE_VERSION = {
+    "sillon.code.version": {
+        "logic_version": "abc",
+        "files": {
+            name: {"source_hash": source_hash(text)}
+            for name, text in (("run.py", SOURCE), ("helpers.py", HELPER), ("lost.py", LOST))
+        },
+    }
 }
 
 RUNS = [
@@ -43,10 +58,10 @@ def project_dir(tmp_path):
     sillon_dir = root / ".sillon"
     sillon_dir.mkdir(parents=True)
     (root / "analysis").mkdir()
-    toml.dump(
-        {"Environment": {"project_id": PROJECT_ID, "project_name": "lattice"}},
-        open(sillon_dir / "config.toml", "w"),
-    )
+    with open(sillon_dir / "config.toml", "w") as config:
+        toml.dump({"Environment": {"project_id": PROJECT_ID, "project_name": "lattice"}}, config)
+    for text in (SOURCE, HELPER):  # not LOST
+        store_source(sillon_dir, source_hash(text), text)
     engine = create_engine(sqlite_url(sillon_dir / "database.sql"))
     SQLModel.metadata.create_all(engine)
     with Session(engine) as session:
@@ -60,7 +75,8 @@ def project_dir(tmp_path):
                         {**PARAMETERS, "lr": 0.05} if is_last
                         else PARAMETERS if has_glob else {"lr": 0.2}
                     ),
-                    results=RESULTS if has_glob else {}, meta_data={},
+                    results=RESULTS if has_glob else {},
+                    meta_data=CODE_VERSION if uuid == RUNS[0][0] else {},
                     tag=[], note=[], hashes={}, runtime="0:00:01",
                     platform="python", hostname="testhost", organisation="",
                     author="tester", project="lattice", sillonversion="2.1.2",
@@ -104,15 +120,15 @@ def source():
 def open_window(qtbot, project_dir):
     window = MainWindow(open_project(project_dir))
     qtbot.addWidget(window)
-    qtbot.waitUntil(lambda: window.proxy.rowCount() == 3, timeout=5000)
+    qtbot.waitUntil(lambda: window.run_list.proxy.rowCount() == 3, timeout=5000)
     return window
 
 
 def select_runs(window, *uuids):
     """Selects exactly the rows of these runs, like a (ctrl-)click would."""
-    selection = window.run_view.selectionModel()
+    selection = window.run_list.view.selectionModel()
     selection.clearSelection()
-    for row in range(window.proxy.rowCount()):
-        index = window.proxy.index(row, 0)
+    for row in range(window.run_list.proxy.rowCount()):
+        index = window.run_list.proxy.index(row, 0)
         if index.data(UUID_ROLE) in uuids:
             selection.select(index, QItemSelectionModel.Select | QItemSelectionModel.Rows)

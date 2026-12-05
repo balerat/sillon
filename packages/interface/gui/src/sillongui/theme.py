@@ -5,12 +5,16 @@ sillonlab and the website share: abyss/hull fill the background, wake blue
 carries structure, foam cyan is the highlight, ember the single warm accent.
 """
 
+import html
+
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
-
 from silloncore.display import c
 
-__all__ = ["apply", "c", "color", "status_color", "style_plots", "DIM", "GOOD", "BAD", "STYLESHEET"]
+__all__ = [
+    "apply", "c", "color", "icon", "status_color", "style_plots", "wordmark",
+    "DIM", "GOOD", "BAD", "STYLESHEET",
+]
 
 # Status colours, as the CLI paints its status pills (`display._STATUS_STYLE`).
 GOOD = "#6FCF8E"
@@ -35,6 +39,22 @@ def color(name: str) -> QColor:
     """A palette colour by its CLI name, or `dim`, `good`, `bad`."""
     extra = {"dim": DIM, "good": GOOD, "bad": BAD}
     return QColor(extra.get(name) or c(name))
+
+
+def icon(name: str, color_name: str = "spray"):
+    """A Material Design icon (via qtawesome, which silx already needs), in the palette."""
+    import qtawesome
+
+    return qtawesome.icon(name, color=color(color_name).name(), color_disabled=c("slate"))
+
+
+def wordmark(project_label: str) -> str:
+    """`sillon / project`, as rich text for the toolbar."""
+    return (
+        f"<span style='color:{c('foam')}; font-weight:bold; font-size:15px'>sillon</span>"
+        f"<span style='color:{DIM}'>&nbsp;&nbsp;/&nbsp;&nbsp;</span>"
+        f"<span style='color:{c('spray')}'>{html.escape(project_label)}</span>"
+    )
 
 
 def status_color(status) -> QColor:
@@ -79,16 +99,19 @@ QToolBar {{
     padding: 4px 8px;
     spacing: 4px;
 }}
-QToolBar QToolButton {{
+QToolButton#command {{
     color: {c('spray')};
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    padding: 4px 12px;
+    background: {c('hull')};
+    border: 1px solid {c('hull_2')};
+    border-radius: 6px;
+    padding: 5px 12px 5px 8px;
+    margin: 0 2px;
 }}
-QToolBar QToolButton:hover {{ background: {c('hull_2')}; border-color: {c('wake')}; }}
-QToolBar QToolButton:pressed {{ background: {c('wake')}; }}
-QToolBar QToolButton:disabled {{ color: {c('slate')}; }}
+QToolButton#command:hover {{ background: {c('hull_2')}; border-color: {c('wake')}; }}
+QToolButton#command:pressed {{ background: {c('wake')}; color: #FFFFFF; }}
+QToolButton#command:disabled {{
+    color: {c('slate')}; background: transparent; border-color: {c('hull')};
+}}
 QLabel#wordmark {{ padding: 0 14px 0 2px; }}
 
 QLineEdit {{
@@ -142,6 +165,22 @@ QTabBar::tab {{
 }}
 QTabBar::tab:hover {{ color: {c('spray')}; }}
 QTabBar::tab:selected {{ color: {c('spray')}; border-bottom-color: {c('foam')}; }}
+QTabBar::tab:disabled {{ color: {c('slate')}; }}
+QTabWidget::tab-bar {{ left: 4px; }}
+
+QListWidget#sourceFiles {{
+    background: {c('abyss')};
+    border: none;
+    border-right: 1px solid {c('hull_2')};
+    padding: 4px 0;
+}}
+QListWidget#sourceFiles::item {{ padding: 5px 8px; }}
+QListWidget#sourceFiles::item:selected {{
+    background: {c('hull_2')};
+    color: {c('spray')};
+    border-left: 2px solid {c('foam')};
+}}
+QPlainTextEdit#code {{ background: {c('hull')}; border: none; padding: 0; }}
 
 QStatusBar {{
     background: {c('abyss')};
@@ -182,6 +221,9 @@ QToolTip {{
 }}
 
 QLabel#emptyState {{ color: {DIM}; font-size: 14px; }}
+QLabel#dataNotice {{
+    color: {c('abyss')}; background: {c('ember')}; padding: 4px 8px; font-weight: bold;
+}}
 """
 
 

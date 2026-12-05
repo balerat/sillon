@@ -1,19 +1,15 @@
-"""The Params, Results and Source tabs: one run's values, as text."""
+"""The Params and Results tabs: one run's values, as a name/value table."""
 
 import numpy as np
-from PySide6.QtGui import QBrush, QFont, QFontDatabase
-from PySide6.QtWidgets import (
-    QAbstractItemView,
-    QHeaderView,
-    QPlainTextEdit,
-    QTableWidget,
-    QTableWidgetItem,
-)
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QBrush, QFont
+from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget, QTableWidgetItem
 
 from sillongui import theme
 from sillongui.project import ArraySummary
+from sillongui.views.widgets import paint_placeholder
 
-__all__ = ["ValueTable", "SourceView", "format_value"]
+__all__ = ["ValueTable", "format_value"]
 
 
 def format_value(value) -> str:
@@ -28,16 +24,22 @@ def format_value(value) -> str:
 
 
 class ValueTable(QTableWidget):
-    """Name | Value, read-only, in the order the run logged them."""
+    """Name | Value, read-only, in the order the run logged them.
 
-    def __init__(self, parent=None):
+    `empty_text` is shown while there are no rows.
+    """
+
+    def __init__(self, empty_text="", parent=None):
         super().__init__(0, 2, parent)
+        self.empty_text = empty_text
         self.setHorizontalHeaderLabels(["Name", "Value"])
         self.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.verticalHeader().setVisible(False)
         self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.horizontalHeader().setStretchLastSection(True)
+        self.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.setTextElideMode(Qt.ElideMiddle)
         self.setWordWrap(False)
         self.setAlternatingRowColors(True)
         self.setShowGrid(False)
@@ -68,16 +70,11 @@ class ValueTable(QTableWidget):
             self.setItem(row, 0, name_cell)
             self.setItem(row, 1, cell)
 
+    def set_empty_text(self, text: str) -> None:
+        self.empty_text = text
+        self.viewport().update()
 
-class SourceView(QPlainTextEdit):
-    """The run's main script, read-only, in a fixed-width font."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setReadOnly(True)
-        self.setLineWrapMode(QPlainTextEdit.NoWrap)
-        self.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
-
-    def set_source(self, source) -> None:
-        self.setPlainText(source or "")
-        self.setPlaceholderText("" if source else "No source was recorded for this run.")
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.rowCount() == 0 and self.empty_text:
+            paint_placeholder(self, self.empty_text)

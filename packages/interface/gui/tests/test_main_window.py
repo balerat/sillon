@@ -2,6 +2,7 @@ import hashlib
 
 import pytest
 from PySide6.QtWidgets import QLabel, QMessageBox
+from sillongui_fixtures import project_dir, project_id, runs  # noqa: F401  (fixtures)
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
@@ -9,8 +10,6 @@ import sillongui.views.main_window as main_window
 from sillongui.models.run_model import UUID_ROLE
 from sillongui.project import load_runs, open_project
 from sillongui.views.main_window import MainWindow
-
-from sillongui_fixtures import project_dir, project_id, runs  # noqa: F401  (fixtures)
 
 
 def _digest(path):
@@ -36,16 +35,15 @@ def test_reading_leaves_the_database_untouched(project_dir):
     project = open_project(project_dir)
 
     assert [run["name"] for run in load_runs(project)] == ["first_run", "second_run", "third_run"]
-    with pytest.raises(OperationalError, match="readonly"):
-        with project.engine.begin() as conn:
-            conn.execute(text("UPDATE simulationtable SET name = 'x'"))
+    with pytest.raises(OperationalError, match="readonly"), project.engine.begin() as conn:
+        conn.execute(text("UPDATE simulationtable SET name = 'x'"))
 
     project.engine.dispose()
     assert _digest(db) == before
 
 
 def _wait_for_rows(qtbot, window, count):
-    qtbot.waitUntil(lambda: window.proxy.rowCount() == count, timeout=5000)
+    qtbot.waitUntil(lambda: window.run_list.proxy.rowCount() == count, timeout=5000)
 
 
 def test_window_lists_runs_newest_first(qtbot, project_dir, runs):
@@ -53,9 +51,9 @@ def test_window_lists_runs_newest_first(qtbot, project_dir, runs):
     qtbot.addWidget(window)
     _wait_for_rows(qtbot, window, 3)
 
-    names = [window.proxy.index(row, 0).data() for row in range(3)]
+    names = [window.run_list.proxy.index(row, 0).data() for row in range(3)]
     assert names == ["third_run", "second_run", "first_run"]
-    assert window.proxy.index(0, 0).data(UUID_ROLE) == runs[2][0]
+    assert window.run_list.proxy.index(0, 0).data(UUID_ROLE) == runs[2][0]
 
 
 def test_search_filters_on_any_column(qtbot, project_dir):
@@ -63,12 +61,12 @@ def test_search_filters_on_any_column(qtbot, project_dir):
     qtbot.addWidget(window)
     _wait_for_rows(qtbot, window, 3)
 
-    window.search.setText("failed")  # a status, matched case-insensitively
-    assert window.proxy.rowCount() == 1
-    assert window.proxy.index(0, 0).data() == "second_run"
+    window.run_list.search.setText("failed")  # a status, matched case-insensitively
+    assert window.run_list.proxy.rowCount() == 1
+    assert window.run_list.proxy.index(0, 0).data() == "second_run"
 
-    window.search.clear()
-    assert window.proxy.rowCount() == 3
+    window.run_list.search.clear()
+    assert window.run_list.proxy.rowCount() == 3
 
 
 def test_status_bar_shows_resolved_paths_and_id(qtbot, project_dir, project_id):
@@ -104,6 +102,6 @@ def test_runtime_reads_well_and_sorts_by_value(qtbot, project_dir):
     window = MainWindow(open_project(project_dir))
     qtbot.addWidget(window)
     _wait_for_rows(qtbot, window, 3)
-    window.run_view.sortByColumn(4, main_window.Qt.AscendingOrder)  # Params: 1, 3, 3
-    counts = [window.proxy.index(row, 4).data() for row in range(3)]
+    window.run_list.view.sortByColumn(4, main_window.Qt.AscendingOrder)  # Params: 1, 3, 3
+    counts = [window.run_list.proxy.index(row, 4).data() for row in range(3)]
     assert counts == ["1", "3", "3"]

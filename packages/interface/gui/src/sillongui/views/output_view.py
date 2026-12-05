@@ -112,7 +112,9 @@ class DiffView(QWidget):
         self.source_diff = QPlainTextEdit(readOnly=True)
         self.source_diff.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.source_diff.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
-        self.source_diff.setPlaceholderText("No source diff: the code is the same, or was not recorded.")
+        self.source_diff.setPlaceholderText(
+            "No source diff: the code is the same, or was not recorded."
+        )
         self._highlighter = _DiffHighlighter(self.source_diff.document())
 
         splitter = QSplitter(Qt.Vertical)
@@ -134,7 +136,9 @@ class DiffView(QWidget):
     def show_diff(self, diff: dict) -> None:
         self.tree.clear()
         baseline, target = diff["runs"]
-        self.tree.setHeaderLabels(["", f"Baseline: {baseline['name']}", f"Target: {target['name']}", "Change"])
+        self.tree.setHeaderLabels(
+            ["", f"Baseline: {baseline['name']}", f"Target: {target['name']}", "Change"]
+        )
 
         params = diff["parameters"]
         section = self._section(

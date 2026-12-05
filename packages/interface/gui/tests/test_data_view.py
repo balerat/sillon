@@ -2,12 +2,14 @@ import os
 import subprocess
 import sys
 
+import h5py
+import numpy as np
 from PySide6.QtWidgets import QMessageBox
+from sillongui_fixtures import open_window, project_dir, project_id, runs, select_runs  # noqa: F401  (fixtures)
 
+import sillongui.views.data_view as data_view_module
 from sillongui.project import glob_path, open_project
-
-from sillongui_fixtures import open_window, select_runs
-from sillongui_fixtures import project_dir, project_id, runs  # noqa: F401  (fixtures)
+from sillongui.views.data_view import display_data
 
 
 def _wait_open(qtbot, view, uuid):
@@ -122,7 +124,7 @@ def test_an_unreadable_glob_is_reported(qtbot, project_dir, runs):
 
     select_runs(window, runs[0][0])
 
-    qtbot.waitUntil(lambda: window.data_view.findChild(QMessageBox) is not None, timeout=5000)
+    qtbot.waitUntil(lambda: window.findChild(QMessageBox) is not None, timeout=5000)
     assert window.data_view.h5file is None
     assert "Could not open" in window.data_view.message.text()
 
@@ -136,3 +138,47 @@ def test_closing_the_window_closes_the_file(qtbot, project_dir, runs):
     window.close()
 
     assert not opened.id.valid
+
+
+def test_a_frame_over_budget_is_previewed_not_read_whole(tmp_path):
+    with h5py.File(tmp_path / "big.h5", "w") as f:
+        f["two_d"] = np.arange(100 * 50, dtype="f8").reshape(100, 50)
+        f["three_d"] = np.zeros((4, 100, 50))
+        f["one_d"] = np.arange(1000.0)
+        f["wide"] = np.zeros((3, 1000))
+        f["small"] = np.zeros((10, 10))
+        f["text"] = "hello"
+    with h5py.File(tmp_path / "big.h5", "r") as f:
+        budget = 800  # bytes: a hundred float64s
+
+        data, note = display_data(f["two_d"], budget)
+        assert data.shape == (2, 50) and data[1, 0] == 50.0
+        assert "0–1 of 100 × 0–49 of 50" in note
+
+        data, note = display_data(f["three_d"], budget)
+        assert data.shape == (2, 50) and note.startswith("Preview of [0][")
+
+        assert display_data(f["one_d"], budget)[0].shape == (100,)
+        assert display_data(f["wide"], budget)[0].shape == (1, 100)  # a row alone is too wide
+
+        # Frames that fit (a 3D stack of small frames too) go through lazily.
+        for name in ("small", "text"):
+            data, note = display_data(f[name], budget)
+            assert data == f[name] and note is None
+        assert display_data(f["three_d"], 50 * 100 * 8)[0] == f["three_d"]
+
+
+def test_the_viewer_says_when_it_shows_a_preview(qtbot, project_dir, runs, monkeypatch):
+    monkeypatch.setattr(data_view_module, "PREVIEW_BYTES", 128)  # 16 floats
+    window = open_window(qtbot, project_dir)
+    view = window.data_view
+    select_runs(window, runs[0][0])
+    _wait_open(qtbot, view, runs[0][0])
+
+    view.tree.setSelectedH5Node(view.h5file["result/field"])  # (8, 8) float64
+    assert view.viewer.data().shape == (2, 8)
+    assert view.notice.isVisibleTo(view) and "Preview" in view.notice.text()
+
+    view.tree.setSelectedH5Node(view.h5file["result/coef"])  # 3 floats: fits
+    assert view.viewer.data().shape == (3,)
+    assert not view.notice.isVisibleTo(view)

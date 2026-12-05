@@ -1,10 +1,8 @@
 import h5py
+from sillongui_fixtures import open_window, project_dir, project_id, runs, select_runs, source  # noqa: F401  (fixtures)
 
 import sillongui.project as project_module
 from sillongui.project import glob_path
-
-from sillongui_fixtures import open_window, select_runs
-from sillongui_fixtures import project_dir, project_id, runs, source  # noqa: F401  (fixtures)
 
 
 def _cells(table) -> dict:
@@ -31,7 +29,7 @@ def test_a_run_shows_its_params_results_and_source(qtbot, project_dir, runs, sou
     assert results["curve"].text() == "float64 array (50,)"
     assert results["field"].text() == "float64 array (8, 8)"
 
-    assert window.source_view.toPlainText() == source
+    assert window.source_view.code.toPlainText() == source
 
 
 def test_big_arrays_are_described_not_read(qtbot, project_dir, runs, monkeypatch):
@@ -56,8 +54,8 @@ def test_a_run_without_glob_still_shows_its_params(qtbot, project_dir, runs):
 
     assert _cells(window.params_view)["lr"].text() == "0.2"
     assert window.results_view.rowCount() == 0
-    assert window.source_view.toPlainText() == ""
-    assert "No source" in window.source_view.placeholderText()
+    assert window.source_view.code.toPlainText() == ""
+    assert "No source" in window.source_view.code.placeholderText()
 
 
 def test_a_result_missing_from_the_glob_is_flagged_not_fatal(qtbot, project_dir, runs):
@@ -86,4 +84,4 @@ def test_switching_runs_replaces_and_several_clear(qtbot, project_dir, runs):
     select_runs(window, runs[0][0], runs[2][0])
     assert window.params_view.rowCount() == 0
     assert window.results_view.rowCount() == 0
-    assert window.source_view.toPlainText() == ""
+    assert window.source_view.code.toPlainText() == ""

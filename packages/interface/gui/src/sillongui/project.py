@@ -12,13 +12,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
-from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
-
 from silloncommon import project_config
+from silloncommon.codeversion import source_hash
+from silloncommon.source_store import read_source
 from silloncore.engine import diff as engine_diff
-from silloncore.engine import export_bundle
 from silloncore.engine import (
+    export_bundle,
     get_project_context,
     get_run_snapshot,
     load_run_result,
@@ -26,10 +25,13 @@ from silloncore.engine import (
 )
 from silloncore.glob import glob_descriptors
 from silloncore.project_paths import resolve_db_path, resolve_project_name
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
 
 __all__ = [
     "ProjectHandle",
     "ArraySummary",
+    "SourceFile",
     "open_project",
     "glob_path",
     "load_runs",
@@ -114,6 +116,36 @@ class ArraySummary:
         return f"{self.dtype} array {self.shape}"
 
 
+@dataclass(frozen=True)
+class SourceFile:
+    """One file of a run's code. `text` is None when the store lacks it."""
+
+    name: str
+    text: str | None
+    entry: bool
+
+
+def _run_sources(project: ProjectHandle, snapshot: dict) -> list:
+    """The entry script and the user's own modules, entry first.
+
+    The files are the run's code version, read from the content-addressed
+    source store; the entry is the one whose hash matches the recorded main
+    source. Third-party libraries are never recorded, so never listed. Runs
+    from before code versions carry only the main source.
+    """
+    main = load_run_source(project.storage_root, snapshot)
+    entry_hash = source_hash(main) if main else None
+    version = (snapshot.get("meta_data") or {}).get("sillon.code.version") or {}
+    files = []
+    for name, hashes in (version.get("files") or {}).items():
+        digest = hashes.get("source_hash")
+        text = read_source(project.storage_root, digest) if digest else None
+        files.append(SourceFile(name, text, digest is not None and digest == entry_hash))
+    if main and not any(f.entry for f in files):
+        files.append(SourceFile("main script", main, True))
+    return sorted(files, key=lambda f: (not f.entry, f.name.lower()))
+
+
 def _parameter_value(value):
     # Heavy parameter arrays live in the glob; the database keeps a marker
     # that already carries the shape and dtype, so there is nothing to read.
@@ -131,7 +163,7 @@ def load_run_details(project: ProjectHandle, uuid: str) -> dict:
 
     Returns:
         dict: `{"name", "parameters": [(name, value)], "results": [(name,
-            value)], "source": str | None}`.
+            value)], "sources": [SourceFile]}`.
     """
     snapshot = get_run_snapshot(project.engine, uuid)
     if snapshot is None:
@@ -158,7 +190,7 @@ def load_run_details(project: ProjectHandle, uuid: str) -> dict:
             (name, _parameter_value(value)) for name, value in snapshot["parameters"].items()
         ],
         "results": results,
-        "source": load_run_source(project.storage_root, snapshot),
+        "sources": _run_sources(project, snapshot),
     }
 
 

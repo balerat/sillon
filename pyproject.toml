@@ -38,7 +38,7 @@ dependencies = [
 
 [project.optional-dependencies]
 analysis = ["pandas"]                 # sillonlab.to_dataframe lazy-imports pandas and guards
-gui = ["PySide6", "silx", "matplotlib"]  # silx plots need matplotlib but do not depend on it
+gui = ["PySide6", "silx", "matplotlib", "qtawesome", "PyOpenGL"]  # silx's data viewer imports these three; silx only declares them under its heavy [full] extra
 dev = ["sillon[analysis,gui]", "pytest", "pytest-qt", "psutil", "build", "twine"]  # psutil: daemon CPU/RSS assertions
 docs = ["mkdocs-material>=9.5.0", "mkdocstrings[python]>=0.24.0"]
 

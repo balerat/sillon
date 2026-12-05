@@ -265,6 +265,14 @@ def test_dest_can_be_a_directory(origin, tmp_path):
     assert result["path"].name.startswith("Origin~")
 
 
+def test_a_trailing_slash_makes_a_folder_that_is_not_there_yet(origin, tmp_path):
+    result = _export(origin, dest=f"{tmp_path / 'new' / 'outbox'}/")
+    folder = tmp_path / "new" / "outbox"
+    assert folder.is_dir()  # not a file called "outbox"
+    assert result["path"].parent == folder
+    assert result["path"].name.startswith("Origin~")
+
+
 def test_inspect_does_not_need_a_project(origin):
     described = inspect_bundle(_export(origin)["path"])
     assert described["run_count"] == 2

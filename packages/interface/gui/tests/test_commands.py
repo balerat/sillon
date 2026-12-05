@@ -1,17 +1,14 @@
 import hashlib
 import zipfile
 
-from PySide6.QtWidgets import QMessageBox
-from sqlmodel import Session, create_engine
-
 import silloncore.diff
+from PySide6.QtWidgets import QMessageBox
 from silloncommon.database import SimulationTable, sqlite_url
+from sillongui_fixtures import open_window, project_dir, project_id, runs, select_runs  # noqa: F401  (fixtures)
+from sqlmodel import Session, create_engine
 
 import sillongui.project as project_module
 import sillongui.views.main_window as main_window
-
-from sillongui_fixtures import open_window, select_runs
-from sillongui_fixtures import project_dir, project_id, runs  # noqa: F401  (fixtures)
 
 
 def _digest(path):
@@ -31,7 +28,8 @@ def _children(section) -> dict:
 
 
 def _wait_for_diff(qtbot, window):
-    qtbot.waitUntil(lambda: window.output_view.diff_view.isVisibleTo(window.output_view), timeout=5000)
+    output = window.output_view
+    qtbot.waitUntil(lambda: output.diff_view.isVisibleTo(output), timeout=5000)
 
 
 def test_actions_follow_the_selection(qtbot, project_dir, runs):
@@ -50,7 +48,7 @@ def test_actions_follow_the_selection(qtbot, project_dir, runs):
 
 def test_diff_compares_older_to_newer_and_shows_a_table(qtbot, project_dir, runs):
     window = open_window(qtbot, project_dir)
-    window.run_view.sortByColumn(0, main_window.Qt.DescendingOrder)  # any view order
+    window.run_list.view.sortByColumn(0, main_window.Qt.DescendingOrder)  # any view order
     select_runs(window, runs[0][0], runs[2][0])
 
     window.diff_action.trigger()
@@ -159,7 +157,7 @@ def test_refresh_shows_new_runs_and_keeps_the_selection(qtbot, project_dir, runs
     engine.dispose()
 
     window.refresh_action.trigger()
-    qtbot.waitUntil(lambda: window.proxy.rowCount() == 4, timeout=5000)
+    qtbot.waitUntil(lambda: window.run_list.proxy.rowCount() == 4, timeout=5000)
 
-    assert window.proxy.index(0, 0).data() == "fourth_run"
-    assert window.selected_uuids() == [runs[0][0]]
+    assert window.run_list.proxy.index(0, 0).data() == "fourth_run"
+    assert window.run_list.selected_uuids() == [runs[0][0]]
