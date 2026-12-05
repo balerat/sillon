@@ -8,8 +8,10 @@ debugging.
 """
 
 import contextlib
+import importlib.metadata
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -49,8 +51,41 @@ def log_path() -> Path:
     return Path(state) / "sillon" / "gui.log"
 
 
-def gui_installed() -> bool:
-    return all(importlib.util.find_spec(name) for name in ("sillongui", "PySide6", "silx"))
+# What the `gui` extra installs, should sillon's metadata be unreadable.
+_GUI_REQUIREMENTS = ("PySide6", "silx", "matplotlib", "qtawesome", "PyOpenGL", "pygments")
+
+
+def _gui_requirements() -> list:
+    """The distributions of sillon's `gui` extra, from the installed metadata,
+    so this never drifts from pyproject.toml."""
+    try:
+        requires = importlib.metadata.requires("sillon") or []
+    except importlib.metadata.PackageNotFoundError:
+        return list(_GUI_REQUIREMENTS)
+    names = [
+        re.match(r"[A-Za-z0-9_.\-]+", spec).group(0)
+        for spec in requires
+        if re.search(r"""extra\s*==\s*["']gui["']""", spec)
+    ]
+    return names or list(_GUI_REQUIREMENTS)
+
+
+def missing_gui_packages() -> list:
+    """The packages the GUI needs that this Python lacks (empty when it can run).
+
+    A plain `pip install sillon` has no GUI, and a virtual environment may hold
+    some of its libraries for other reasons (PySide6, silx) but not the rest:
+    checking only some lets the window die on start, its error in a log.
+    """
+    missing = []
+    for name in _gui_requirements():
+        try:
+            importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            missing.append(name)
+    if importlib.util.find_spec("sillongui") is None:
+        missing.insert(0, "sillongui")
+    return missing
 
 
 def no_display_reason() -> str | None:
@@ -108,12 +143,16 @@ def launch(path: Path, log: Path) -> subprocess.Popen:
 
 def command(engine, storage_root, args):
     """CLI GUI Command Handler"""
-    if not gui_installed():
+    missing = missing_gui_packages()
+    if missing:
         console.print(
-            "[bold red]✖[/bold red] The GUI is not installed. "
-            "Install it with: [cyan]pip install 'sillon[gui]'[/cyan]"
+            "[bold red]✖[/bold red] The GUI's libraries are not all installed "
+            f"(missing: {', '.join(missing)}). Install them with:\n"
+            "    [cyan]pip install 'sillon\\[gui]'[/cyan]   "
+            "[dim](with uv: `uv pip install 'sillon\\[gui]'`)[/dim]",
+            highlight=False,
         )
-        return {"status": "error", "message": "sillongui is not installed"}
+        return {"status": "error", "message": "missing: " + ", ".join(missing)}
 
     reason = no_display_reason()
     if reason:

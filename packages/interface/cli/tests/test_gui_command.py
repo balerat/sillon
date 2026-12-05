@@ -32,7 +32,7 @@ def launched(tmp_path, monkeypatch):
 
     monkeypatch.setattr(gui.subprocess, "Popen", popen)
     monkeypatch.setattr(gui, "log_path", lambda: tmp_path / "logs" / "gui.log")
-    monkeypatch.setattr(gui, "gui_installed", lambda: True)
+    monkeypatch.setattr(gui, "missing_gui_packages", lambda: [])
     monkeypatch.setattr(gui, "no_display_reason", lambda: None)
     return started
 
@@ -62,11 +62,36 @@ def test_a_gui_that_dies_at_once_says_why(launched, tmp_path, monkeypatch):
     assert result["status"] == "error" and result["code"] == 1
 
 
-def test_a_missing_gui_is_said_not_launched(launched, monkeypatch):
-    monkeypatch.setattr(gui, "gui_installed", lambda: False)
+def test_a_missing_gui_is_said_not_launched(launched, monkeypatch, capsys):
+    monkeypatch.setattr(gui, "missing_gui_packages", lambda: ["qtawesome", "PyOpenGL"])
     result = gui.command(None, None, {"path": None})
-    assert result == {"status": "error", "message": "sillongui is not installed"}
+    assert "pip install 'sillon[gui]'" in capsys.readouterr().out
+    assert result == {"status": "error", "message": "missing: qtawesome, PyOpenGL"}
     assert launched == []
+
+
+def test_every_package_of_the_gui_extra_is_checked(monkeypatch):
+    # A venv that has PySide6 and silx for other reasons, but not the rest of
+    # the extra: the window would die on start, its error hidden in the log.
+    from importlib.metadata import PackageNotFoundError
+
+    present = {"PySide6", "silx", "matplotlib", "pygments"}
+
+    def version(name):
+        if name not in present:
+            raise PackageNotFoundError(name)
+        return "1"
+
+    monkeypatch.setattr(gui.importlib.metadata, "version", version)
+    assert gui.missing_gui_packages() == ["qtawesome", "PyOpenGL"]
+
+
+def test_the_gui_requirements_are_read_from_sillons_metadata(monkeypatch):
+    monkeypatch.setattr(gui.importlib.metadata, "requires", lambda _: [
+        "sqlmodel", 'pandas; extra == "analysis"', 'PySide6>=6.10; extra == "gui"',
+        "qtawesome ; extra == 'gui'", 'sillon[analysis,gui]; extra == "dev"',
+    ])
+    assert gui._gui_requirements() == ["PySide6", "qtawesome"]
 
 
 def test_a_big_log_is_rotated(launched, tmp_path):

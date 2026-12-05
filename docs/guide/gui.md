@@ -22,8 +22,11 @@ pull in Qt:
 pip install "sillon[gui]"
 ```
 
-It brings PySide6 (Qt), silx (the data viewer), matplotlib and qtawesome.
-Without them, `sillon gui` says so and how to install them.
+It brings PySide6 (Qt), silx (the data viewer), matplotlib, qtawesome,
+PyOpenGL and pygments. A plain `pip install sillon` has none of the GUI, even
+if your environment has Qt or silx for other reasons: `sillon gui` then lists
+what is missing and how to install it, rather than opening a window that dies.
+With uv, `uv pip install "sillon[gui]"` or `uv add "sillon[gui]"`.
 
 ## Opening a project
 
