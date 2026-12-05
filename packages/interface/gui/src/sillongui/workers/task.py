@@ -3,6 +3,7 @@
 import logging
 import traceback
 
+import shiboken6
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 __all__ = ["Task", "TaskRunner"]
@@ -44,10 +45,13 @@ class Task(QRunnable):
 class TaskRunner:
     """Starts tasks, and keeps each one alive exactly until it has reported.
 
-    Callbacks run on the GUI thread. One runner per widget that starts work.
+    Callbacks run on the GUI thread. One runner per widget that starts work:
+    `owner`, that widget. A task that reports after its owner is deleted
+    (a window closed mid-load) is dropped, not delivered to a dead widget.
     """
 
-    def __init__(self):
+    def __init__(self, owner=None):
+        self._owner = owner
         self._running = set()
 
     def run(self, fn, *args, on_finished, on_failed) -> Task:
@@ -56,7 +60,8 @@ class TaskRunner:
         def reported(callback):
             def deliver(payload):
                 self._running.discard(task)
-                callback(payload)
+                if self._owner is None or shiboken6.isValid(self._owner):
+                    callback(payload)
 
             return deliver
 

@@ -109,3 +109,18 @@ def test_a_runner_forgets_a_task_once_it_reports(qtbot):
     qtbot.waitUntil(lambda: len(results) == 2, timeout=5000)
     assert len(runner) == 0
     assert 7 in results and any("ZeroDivisionError" in str(r) for r in results)
+
+
+def test_a_task_that_outlives_its_widget_is_dropped(qtbot):
+    import shiboken6
+    from PySide6.QtWidgets import QWidget
+
+    from sillongui.workers.task import TaskRunner
+
+    owner, delivered = QWidget(), []
+    runner = TaskRunner(owner)
+    runner.run(lambda: 1, on_finished=delivered.append, on_failed=delivered.append)
+    shiboken6.delete(owner)
+
+    qtbot.waitUntil(lambda: len(runner) == 0, timeout=5000)
+    assert delivered == []

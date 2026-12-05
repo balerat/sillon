@@ -168,18 +168,21 @@ QTabBar::tab:selected {{ color: {c('spray')}; border-bottom-color: {c('foam')}; 
 QTabBar::tab:disabled {{ color: {c('slate')}; }}
 QTabWidget::tab-bar {{ left: 4px; }}
 
-QListWidget#sourceFiles {{
+QListWidget#fileList {{
     background: {c('abyss')};
     border: none;
     border-right: 1px solid {c('hull_2')};
     padding: 4px 0;
 }}
-QListWidget#sourceFiles::item {{ padding: 5px 8px; }}
-QListWidget#sourceFiles::item:selected {{
+QListWidget#fileList::item {{ padding: 5px 8px; }}
+QListWidget#fileList::item:selected {{
     background: {c('hull_2')};
     color: {c('spray')};
     border-left: 2px solid {c('foam')};
 }}
+QLabel#caption {{ color: {c('spray')}; font-size: 13px; }}
+QLabel#used {{ color: {DIM}; }}
+QWidget#figureFooter {{ background: {c('hull')}; border-top: 1px solid {c('hull_2')}; }}
 QPlainTextEdit#code {{ background: {c('hull')}; border: none; padding: 0; }}
 
 QStatusBar {{

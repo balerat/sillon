@@ -15,6 +15,7 @@ from sillongui.views.data_view import DataView
 from sillongui.views.details_view import ValueTable
 from sillongui.views.errors import show_error
 from sillongui.views.export_dialog import ExportDialog
+from sillongui.views.figure_view import FigureView
 from sillongui.views.output_view import OutputView
 from sillongui.views.run_list import RunList
 from sillongui.views.source_view import SourceView
@@ -24,7 +25,7 @@ from sillongui.workers.task import TaskRunner
 __all__ = ["MainWindow"]
 
 # Tabs not built yet: present, so the layout does not shift when they land.
-PLANNED = {"Lineage": "Milestone 6", "Figures": "Milestone 5"}
+PLANNED = {"Lineage": "Milestone 6"}
 TABS = ["Params", "Results", "Source", "Lineage", "Data", "Figures", "Output"]
 
 SELECT_ONE = "Select a run to see its {what}."
@@ -35,8 +36,8 @@ class MainWindow(QMainWindow):
     def __init__(self, project: ProjectHandle):
         super().__init__()
         self.project = project
-        self._tasks = TaskRunner()
-        self._details_uuid = None  # the run the Params/Results/Source tabs show
+        self._tasks = TaskRunner(self)
+        self._details_uuid = None  # the run the Params/Results/Source/Figures tabs show
         label = project.name or project.root.name
         self.setWindowTitle(f"sillon — {label}")
         self.setWindowIcon(theme.icon("mdi6.waves", "foam"))
@@ -48,6 +49,9 @@ class MainWindow(QMainWindow):
         self.params_view = ValueTable(SELECT_ONE.format(what="parameters"))
         self.results_view = ValueTable(SELECT_ONE.format(what="results"))
         self.source_view = SourceView()
+        self.figure_view = FigureView(SELECT_ONE.format(what="figures"))
+        self.figure_view.used_clicked.connect(self.reveal)
+        self.figure_view.failed.connect(self._fail)
         self.data_view = DataView(project)
         self.data_view.failed.connect(self._fail)
         self.output_view = OutputView()
@@ -56,6 +60,7 @@ class MainWindow(QMainWindow):
             "Results": self.results_view,
             "Source": self.source_view,
             "Data": self.data_view,
+            "Figures": self.figure_view,
             "Output": self.output_view,
         }
         self.tabs = QTabWidget(documentMode=True)
@@ -171,6 +176,16 @@ class MainWindow(QMainWindow):
             on_failed=lambda details: self._fail("Export failed.", details),
         )
 
+    def reveal(self, name: str) -> None:
+        """Shows the parameter or result `name` of the run on display."""
+        for view in (self.params_view, self.results_view):
+            for row in range(view.rowCount()):
+                if view.item(row, 0).text() == name:
+                    self.tabs.setCurrentWidget(view)
+                    view.selectRow(row)
+                    view.scrollToItem(view.item(row, 0))
+                    return
+
     def closeEvent(self, event):
         self.data_view.close_file()
         super().closeEvent(event)
@@ -186,14 +201,15 @@ class MainWindow(QMainWindow):
         self.data_view.show_run(uuid)
 
     def _show_details(self, uuid, count) -> None:
-        """Fills the Params, Results and Source tabs for one run (None: empties them)."""
+        """Fills the Params, Results, Source and Figures tabs for one run (None: empties them)."""
         template = SEVERAL if count > 1 else SELECT_ONE
         self.params_view.set_empty_text(template.format(count=count, what="parameters"))
         self.results_view.set_empty_text(template.format(count=count, what="results"))
+        self.figure_view.set_empty_text(template.format(count=count, what="figures"))
         if uuid == self._details_uuid:
             return
         self._details_uuid = uuid
-        self._fill_details({"parameters": [], "results": [], "sources": []})
+        self._fill_details({"parameters": [], "results": [], "sources": [], "figures": []})
         if uuid is None:
             return
         self._tasks.run(
@@ -209,6 +225,7 @@ class MainWindow(QMainWindow):
             return  # the selection moved on while this was loading
         self.params_view.set_empty_text("This run logged no parameters.")
         self.results_view.set_empty_text("This run logged no results.")
+        self.figure_view.set_empty_text("This run logged no figures.")
         self._fill_details(details)
 
     def _details_failed(self, uuid, details) -> None:
@@ -219,6 +236,8 @@ class MainWindow(QMainWindow):
         self.params_view.set_rows(details["parameters"])
         self.results_view.set_rows(details["results"])
         self.source_view.set_sources(details["sources"])
+        known = [name for name, _ in details["parameters"] + details["results"]]
+        self.figure_view.set_figures(details["figures"], known)
 
     # -- Results -- #
 

@@ -7,7 +7,7 @@ import pytest
 import toml
 from PySide6.QtCore import QItemSelectionModel
 from silloncommon.codeversion import source_hash
-from silloncommon.database import SimulationTable, sqlite_url
+from silloncommon.database import FigureTable, SimulationTable, sqlite_url
 from silloncommon.source_store import store_source
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -42,6 +42,22 @@ CODE_VERSION = {
         },
     }
 }
+
+# The first run's figures: (name, storage folder, file name, meta). "lost"
+# has a row but no file, as after a hand-cleaned storage folder.
+FIGURES = [
+    ("fit", "f1", "fit.png", {
+        "format": "png", "caption": "Linear fit of the curve",
+        "used": ["lr", "score", "not_logged"],
+    }),
+    ("map", "f2", "map.svg", {"format": "svg", "used": "field"}),
+    ("report", "f3", "report.pdf", {"format": "pdf"}),
+    ("lost", "f4", "lost.png", {"format": "png"}),
+]
+SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">'
+    '<rect width="40" height="20" fill="#3DD4D4"/></svg>'
+)
 
 RUNS = [
     # (uuid, name, date, status) — oldest first
@@ -80,6 +96,10 @@ def project_dir(tmp_path):
                     tag=[], note=[], hashes={}, runtime="0:00:01",
                     platform="python", hostname="testhost", organisation="",
                     author="tester", project="lattice", sillonversion="2.1.2",
+                    figures=[
+                        FigureTable(name=name, hsh=name, path=folder, meta=meta, date=date)
+                        for name, folder, _, meta in FIGURES
+                    ] if uuid == RUNS[0][0] else [],
                 )
             )
         session.commit()
@@ -97,7 +117,29 @@ def project_dir(tmp_path):
             g.create_dataset("result/field", data=np.arange(64.0).reshape(8, 8))
             g.create_dataset("parameter/big_param", data=np.arange(1000.0))
             g.create_dataset("metadata/main_source", data=SOURCE)
+    _write_figures(sillon_dir / "figure" / RUNS[0][0])
     return root
+
+
+def _write_figures(folder):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from matplotlib.figure import Figure
+
+    for name, sub, filename, _ in FIGURES:
+        if name == "lost":
+            continue
+        target = folder / sub / filename
+        target.parent.mkdir(parents=True)
+        if filename.endswith(".png"):
+            figure = Figure(figsize=(4, 3), dpi=50)
+            figure.add_subplot().plot([0, 1, 2], [0, 1, 4])
+            figure.savefig(target)
+        elif filename.endswith(".svg"):
+            target.write_text(SVG)
+        else:
+            target.write_bytes(b"%PDF-1.4\n%%EOF\n")
 
 
 @pytest.fixture()

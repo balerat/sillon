@@ -20,6 +20,7 @@ from silloncore.engine import (
     export_bundle,
     get_project_context,
     get_run_snapshot,
+    load_run_figure,
     load_run_result,
     load_run_source,
 )
@@ -146,6 +147,36 @@ def _run_sources(project: ProjectHandle, snapshot: dict) -> list:
     return sorted(files, key=lambda f: (not f.entry, f.name.lower()))
 
 
+@dataclass(frozen=True)
+class FigureFile:
+    """One figure a run logged. `path` is None when its file is not on disk."""
+
+    name: str
+    path: Path | None
+    format: str
+    caption: str | None
+    used: tuple
+
+
+def _run_figures(project: ProjectHandle, snapshot: dict) -> list:
+    """The run's figures, in logging order, located as `sillon show` does."""
+    figures = []
+    for name, row in snapshot["figures"].items():
+        meta = row.get("meta") or {}
+        path = load_run_figure(project.storage_root, snapshot, name)
+        used = meta.get("used") or []
+        figures.append(
+            FigureFile(
+                name=name,
+                path=path if path.is_file() else None,
+                format=str(meta.get("format") or path.suffix.lstrip(".")).lower(),
+                caption=meta.get("caption"),
+                used=tuple([used] if isinstance(used, str) else used),
+            )
+        )
+    return figures
+
+
 def _parameter_value(value):
     # Heavy parameter arrays live in the glob; the database keeps a marker
     # that already carries the shape and dtype, so there is nothing to read.
@@ -155,7 +186,7 @@ def _parameter_value(value):
 
 
 def load_run_details(project: ProjectHandle, uuid: str) -> dict:
-    """A run's parameters, results and main source, ready for display.
+    """A run's parameters, results, code and figures, ready for display.
 
     Values come from the same engine functions `sillon show` uses. A result
     that cannot be read becomes its exception, logged, rather than failing
@@ -163,7 +194,7 @@ def load_run_details(project: ProjectHandle, uuid: str) -> dict:
 
     Returns:
         dict: `{"name", "parameters": [(name, value)], "results": [(name,
-            value)], "sources": [SourceFile]}`.
+            value)], "sources": [SourceFile], "figures": [FigureFile]}`.
     """
     snapshot = get_run_snapshot(project.engine, uuid)
     if snapshot is None:
@@ -191,6 +222,7 @@ def load_run_details(project: ProjectHandle, uuid: str) -> dict:
         ],
         "results": results,
         "sources": _run_sources(project, snapshot),
+        "figures": _run_figures(project, snapshot),
     }
 
 

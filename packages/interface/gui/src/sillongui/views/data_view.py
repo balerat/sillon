@@ -87,7 +87,7 @@ class DataView(QWidget):
         self.project = project
         self.uuid = None  # the run being shown, or about to be
         self.h5file = None
-        self._tasks = TaskRunner()
+        self._tasks = TaskRunner(self)
 
         self.tree = Hdf5TreeView()
         model = self.tree.findHdf5TreeModel()

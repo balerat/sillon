@@ -176,7 +176,7 @@ class SourceView(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.files = QListWidget()
-        self.files.setObjectName("sourceFiles")
+        self.files.setObjectName("fileList")
         self.files.currentRowChanged.connect(self._show_file)
         self.code = CodeView()
         self._sources = []
