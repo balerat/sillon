@@ -131,6 +131,7 @@ start, and heavy arrays offloaded without you thinking about it.
 | [Core concepts](docs/getting-started/concepts.md) | the mental model — read once |
 | [Logging runs](docs/guide/logging.md) | the whole logging API |
 | [Querying and analysis](docs/guide/analysis.md) | working with many runs |
+| [The desktop browser](docs/guide/gui.md) | `sillon gui`: runs, data and figures in a window |
 | [Provenance and lineage](docs/guide/provenance.md) | code versions, automatic lineage, figures, hashes |
 | [Moving runs between machines](docs/guide/transfer.md) | bundles, merging projects, the shared drive |
 | [Working with projects](docs/guide/projects.md) | finding, naming, moving them |
@@ -154,9 +155,11 @@ See [Architecture](docs/dev/architecture.md).
 ## Status and roadmap
 
 The logging API, the daemon, the CLI and the analysis library are in daily use.
+The desktop browser (`pip install "sillon[gui]"`, then `sillon gui`) is new in
+2.2; its Lineage tab is not built yet.
 
 Not implemented yet, despite appearing in older notes: `sillon run`
-(reproduction), `sillon watch`, `sillon estimate`, a GUI, Slurm integration, and
+(reproduction), `sillon watch`, `sillon estimate`, Slurm integration, and
 non-Python clients. If a command is not in the [CLI reference](docs/reference/cli.md),
 it does not exist.
 

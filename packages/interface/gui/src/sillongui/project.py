@@ -13,6 +13,7 @@ that one command and closed. Runs are named by uuid: names need not be unique.
 
 import logging
 import math
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
@@ -37,6 +38,7 @@ from silloncore.glob import glob_descriptors
 from silloncore.project_paths import resolve_db_path, resolve_engine, resolve_project_name
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
+from sqlalchemy.pool import NullPool
 
 __all__ = [
     "ProjectHandle",
@@ -77,10 +79,21 @@ class ProjectHandle:
 
 
 def readonly_engine(db_path: Path) -> Engine:
-    """A SQLAlchemy engine that SQLite itself refuses to write through."""
-    # Percent-encoded: a space or `#` in the path would otherwise break the URI.
-    path = quote(Path(db_path).as_posix(), safe="/:")
-    return create_engine(f"sqlite:///file:{path}?mode=ro&uri=true")
+    """A SQLAlchemy engine that SQLite itself refuses to write through.
+
+    The connection is made here, not from a SQLAlchemy URL: SQLAlchemy 2.1
+    decodes a URL's escapes before SQLite sees them, so a `#` or `?` in the
+    path would end SQLite's URI early -- dropping `mode=ro` and opening (so
+    creating) a different, empty file. Each use opens its own connection
+    (NullPool), so worker threads never share one.
+    """
+    # Percent-encoded: a space, `#` or `?` in the path would otherwise end the URI.
+    uri = f"file:{quote(Path(db_path).as_posix(), safe='/:')}?mode=ro"
+    return create_engine(
+        "sqlite://",
+        creator=lambda: sqlite3.connect(uri, uri=True, check_same_thread=False),
+        poolclass=NullPool,
+    )
 
 
 def open_project(start=None) -> ProjectHandle:

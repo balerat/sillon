@@ -43,6 +43,18 @@ def test_reading_leaves_the_database_untouched(project_dir):
     assert _digest(db) == before
 
 
+def test_a_path_with_a_hash_opens_that_database_and_creates_nothing(project_dir):
+    # The fixture's folder is "my project #1": a `#` once ended SQLite's URI
+    # early under SQLAlchemy 2.1, which then opened -- and created -- "my project ".
+    assert "#" in str(project_dir)
+    before = sorted(project_dir.parent.iterdir())
+    project = open_project(project_dir)
+
+    assert len(load_runs(project)) == 3
+    project.engine.dispose()
+    assert sorted(project_dir.parent.iterdir()) == before
+
+
 def _wait_for_rows(qtbot, window, count):
     qtbot.waitUntil(lambda: window.run_list.proxy.rowCount() == count, timeout=5000)
 

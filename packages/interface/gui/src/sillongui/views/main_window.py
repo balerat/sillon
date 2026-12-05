@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QSplitter,
     QStyle,
@@ -192,7 +193,7 @@ class MainWindow(QMainWindow):
         # On macOS this is the screen's menu bar, so the commands and their
         # shortcuts are where a Mac user looks for them.
         bar = self.menuBar()
-        file_menu = bar.addMenu("&File")
+        file_menu = self._menu(bar, "&File")
         # Windows has no standard key for this; Ctrl+, is the common one.
         settings = file_menu.addAction("Settings…", _key(QKeySequence.Preferences, "Ctrl+,"))
         settings.setMenuRole(QAction.PreferencesRole)  # macOS: the app menu, ⌘,
@@ -201,11 +202,11 @@ class MainWindow(QMainWindow):
         close = file_menu.addAction("Close Window", QKeySequence.Close)
         close.triggered.connect(self.close)
 
-        edit_menu = bar.addMenu("&Edit")
+        edit_menu = self._menu(bar, "&Edit")
         find = edit_menu.addAction("Find Runs", QKeySequence.Find)
         find.triggered.connect(self.run_list.query_bar.focus)
 
-        run_menu = bar.addMenu("&Run")
+        run_menu = self._menu(bar, "&Run")
         for act in (self.diff_action, self.export_action):
             run_menu.addAction(act)
         run_menu.addSeparator()
@@ -214,7 +215,7 @@ class MainWindow(QMainWindow):
         run_menu.addSeparator()
         run_menu.addAction(self.refresh_action)
 
-        view_menu = bar.addMenu("&View")
+        view_menu = self._menu(bar, "&View")
         for index, name in enumerate(TABS):
             act = view_menu.addAction(name, QKeySequence(f"Ctrl+{index + 1}"))
             act.setEnabled(name not in PLANNED)
@@ -247,10 +248,17 @@ class MainWindow(QMainWindow):
                 lambda: self.showNormal() if self.isFullScreen() else self.showFullScreen()
             )
 
-        help_menu = bar.addMenu("&Help")
+        help_menu = self._menu(bar, "&Help")
         about = help_menu.addAction("About sillon")
         about.setMenuRole(QAction.AboutRole)  # macOS moves it to the app menu
         about.triggered.connect(self._about)
+
+    def _menu(self, bar, title: str) -> QMenu:
+        # Parented to the window: under PySide6 6.10 a menu that only the menu
+        # bar holds is garbage-collected, with its actions, once Python drops it.
+        menu = QMenu(title, self)
+        bar.addMenu(menu)
+        return menu
 
     def _about(self) -> None:
         label = self.project.name or self.project.root.name
