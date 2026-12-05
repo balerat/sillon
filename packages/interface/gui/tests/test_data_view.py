@@ -5,7 +5,14 @@ import sys
 import h5py
 import numpy as np
 from PySide6.QtWidgets import QMessageBox
-from sillongui_fixtures import open_window, project_dir, project_id, runs, select_runs  # noqa: F401  (fixtures)
+from sillongui_fixtures import (  # noqa: F401  (fixtures)
+    open_window,
+    private_settings,
+    project_dir,
+    project_id,
+    runs,
+    select_runs,
+)
 
 import sillongui.views.data_view as data_view_module
 from sillongui.project import glob_path, open_project
@@ -121,12 +128,13 @@ def test_the_gui_does_not_block_the_daemon(project_dir, runs):
 def test_an_unreadable_glob_is_reported(qtbot, project_dir, runs):
     window = open_window(qtbot, project_dir)
     glob_path(window.project, runs[0][0]).write_bytes(b"not an hdf5 file")
+    view = window.data_view  # the tab, opened
 
     select_runs(window, runs[0][0])
 
-    qtbot.waitUntil(lambda: window.findChild(QMessageBox) is not None, timeout=5000)
-    assert window.data_view.h5file is None
-    assert "Could not open" in window.data_view.message.text()
+    qtbot.waitUntil(lambda: "Could not open" in view.message.text(), timeout=5000)
+    assert window.findChild(QMessageBox) is not None
+    assert view.h5file is None
 
 
 def test_closing_the_window_closes_the_file(qtbot, project_dir, runs):
@@ -182,3 +190,15 @@ def test_the_viewer_says_when_it_shows_a_preview(qtbot, project_dir, runs, monke
     view.tree.setSelectedH5Node(view.h5file["result/coef"])  # 3 floats: fits
     assert view.viewer.data().shape == (3,)
     assert not view.notice.isVisibleTo(view)
+
+
+def test_the_data_viewer_waits_for_its_tab(qtbot, project_dir, runs):
+    window = open_window(qtbot, project_dir)
+    select_runs(window, runs[0][0])
+    assert window.data_tab.view is None  # silx not built, no file opened
+
+    window.show()
+    qtbot.waitExposed(window)
+    window.tabs.setCurrentWidget(window.data_tab)
+    qtbot.waitUntil(lambda: window.data_tab.view is not None, timeout=5000)
+    _wait_open(qtbot, window.data_tab.view, runs[0][0])  # the selected run, handed over

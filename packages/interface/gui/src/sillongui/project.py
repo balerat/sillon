@@ -1,9 +1,14 @@
 """The project the GUI is looking at, opened read-only.
 
-The GUI never writes to a project. `sillonlab.Project` and `resolve_engine`
+Browsing never writes to a project. `sillonlab.Project` and `resolve_engine`
 both migrate the schema on open (and sillonlab re-registers moved projects),
 so the GUI builds its own read-only engine on the same database file and then
 calls the same engine query functions the CLI uses.
+
+Two commands do change a project, as the user asks for them: `rename_run`
+and `delete_runs`, the engine functions behind `sillon rename` and `sillon
+delete`, on an engine opened as the CLI opens it (`resolve_engine`), used for
+that one command and closed. Runs are named by uuid: names need not be unique.
 """
 
 import logging
@@ -14,7 +19,9 @@ from urllib.parse import quote
 
 from silloncommon import project_config
 from silloncommon.codeversion import source_hash
+from silloncommon.database import select_run_index
 from silloncommon.source_store import read_source
+from silloncore.engine import delete_run as engine_delete_run
 from silloncore.engine import diff as engine_diff
 from silloncore.engine import (
     export_bundle,
@@ -23,9 +30,11 @@ from silloncore.engine import (
     load_run_figure,
     load_run_result,
     load_run_source,
+    query_runs,
 )
+from silloncore.engine import rename_run as engine_rename_run
 from silloncore.glob import glob_descriptors
-from silloncore.project_paths import resolve_db_path, resolve_project_name
+from silloncore.project_paths import resolve_db_path, resolve_engine, resolve_project_name
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
@@ -39,6 +48,8 @@ __all__ = [
     "load_run_details",
     "diff_runs",
     "export_runs",
+    "rename_run",
+    "delete_runs",
     "MAX_LOAD_BYTES",
 ]
 
@@ -104,6 +115,38 @@ def glob_path(project: ProjectHandle, uuid: str) -> Path:
 def load_runs(project: ProjectHandle) -> list[dict]:
     """Every run of the project as `sillon list` sees it, oldest first."""
     return get_project_context(project.engine)["runs"]
+
+
+def find_runs(project: ProjectHandle, criteria: dict) -> set:
+    """The names of the runs matching `criteria`, by `sillon query`'s engine.
+
+    `criteria` are `query_runs` arguments (see `sillongui.query`). Result and
+    analysis conditions read the globs of the runs that pass the rest.
+    """
+    return set(query_runs(project.engine, project.storage_root, **criteria))
+
+
+def load_vocabulary(project: ProjectHandle) -> dict:
+    """The names a query can use, for completion: one pass over the run index.
+
+    Returns:
+        dict: sorted lists under `parameters`, `results`, `artifacts`,
+            `analyses`, `metadata`, `tags` and `statuses`.
+    """
+    found = {key: set() for key in
+             ("parameters", "results", "artifacts", "analyses", "metadata", "tags", "statuses")}
+    for entry in select_run_index(project.engine):
+        found["parameters"].update(entry["parameters"] or {})
+        found["results"].update(entry["results"] or {})
+        found["artifacts"].update(entry["artifacts"] or {})
+        found["analyses"].update(entry["analyses"] or {})
+        found["metadata"].update(entry["meta_data"] or {})
+        for tag in entry["tag"] or []:
+            # Older runs nested their tags in a list; offer the names inside.
+            found["tags"].update(tag if isinstance(tag, list) else [tag])
+        if entry.get("status"):
+            found["statuses"].add(entry["status"])
+    return {key: sorted(map(str, names), key=str.lower) for key, names in found.items()}
 
 
 @dataclass(frozen=True)
@@ -256,3 +299,39 @@ def export_runs(project: ProjectHandle, uuids: list, folder, with_data: bool) ->
         dest=folder,
         with_data=with_data,
     )
+
+
+# -- The commands that change a project -- #
+
+
+def _command_engine(project: ProjectHandle) -> Engine:
+    """The engine `sillon` itself would use, for one changing command."""
+    return resolve_engine(project.root)
+
+
+def rename_run(project: ProjectHandle, uuid: str, new_name: str) -> dict:
+    """`sillon rename`: `{"status": "success", "old", "new"}`, or
+    `{"status": "error", "message"}` when the name is taken or the run gone."""
+    engine = _command_engine(project)
+    try:
+        return engine_rename_run(engine, uuid, new_name)
+    finally:
+        engine.dispose()
+
+
+def delete_runs(project: ProjectHandle, uuids: list) -> list[dict]:
+    """`sillon delete`: each run's data and database row, permanently.
+
+    One `engine.delete_run` result per uuid: `{"status": "success", "deleted":
+    name, "freed_bytes"}` or `{"status": "error", "message"}`.
+    """
+    engine = _command_engine(project)
+    try:
+        results = []
+        for uuid in uuids:
+            result = engine_delete_run(engine, project.storage_root, uuid)
+            logger.info("Deleted run %s: %s", uuid, result)
+            results.append(result)
+        return results
+    finally:
+        engine.dispose()

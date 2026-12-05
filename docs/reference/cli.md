@@ -131,6 +131,18 @@ sillon projects --no-stats     # skip run counts
 
 The one command that works from any directory. See [Projects](../guide/projects.md).
 
+### `sillon gui` — the desktop browser
+
+```bash
+sillon gui                      # the project containing the current directory
+sillon gui ~/projects/lattice   # or any path inside a project
+```
+
+Opens the project in a window and returns at once. The window is a process of
+its own: closing the terminal leaves it open. Its log goes to a file, which the
+command names. Needs `pip install "sillon[gui]"`. See
+[The desktop browser](../guide/gui.md).
+
 ---
 
 ## Provenance
@@ -417,6 +429,6 @@ cannot ask.
 
 ## Not implemented yet
 
-`sillon run`, `sillon watch`, `sillon estimate` and the GUI appear in the
-roadmap but do not exist. If a command is not listed on this page, it is not
+`sillon run`, `sillon watch` and `sillon estimate` appear in the roadmap but
+do not exist. If a command is not listed on this page, it is not
 there.

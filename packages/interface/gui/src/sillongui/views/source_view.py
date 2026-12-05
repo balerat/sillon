@@ -132,7 +132,8 @@ class CodeView(QPlainTextEdit):
         # One character per line break, as the document counts them, so the
         # lexer's offsets and the document's agree.
         text = text.replace("\r\n", "\n").replace("\r", "\n")
-        self.highlighter.prepare(text)
+        if text or self.highlighter._spans:  # nothing to lex in an empty view
+            self.highlighter.prepare(text)
         self.setPlainText(text)
 
     def gutter_width(self) -> int:
@@ -155,7 +156,7 @@ class CodeView(QPlainTextEdit):
 
     def paint_gutter(self, event):
         painter = QPainter(self._gutter)
-        painter.fillRect(event.rect(), theme.color("abyss"))
+        painter.fillRect(event.rect(), theme.window_color())
         painter.setPen(theme.color("dim"))
         # The code's own font and line boxes, or the numbers drift off their lines.
         painter.setFont(self.document().defaultFont())
@@ -181,7 +182,7 @@ class SourceView(QWidget):
         self.code = CodeView()
         self._sources = []
 
-        splitter = QSplitter(Qt.Horizontal)
+        splitter = QSplitter(Qt.Horizontal, objectName="inner")
         splitter.addWidget(self.files)
         splitter.addWidget(self.code)
         splitter.setStretchFactor(1, 1)

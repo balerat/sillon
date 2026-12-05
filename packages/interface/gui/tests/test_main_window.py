@@ -2,7 +2,7 @@ import hashlib
 
 import pytest
 from PySide6.QtWidgets import QLabel, QMessageBox
-from sillongui_fixtures import project_dir, project_id, runs  # noqa: F401  (fixtures)
+from sillongui_fixtures import private_settings, project_dir, project_id, runs  # noqa: F401  (fixtures)
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
@@ -61,11 +61,11 @@ def test_search_filters_on_any_column(qtbot, project_dir):
     qtbot.addWidget(window)
     _wait_for_rows(qtbot, window, 3)
 
-    window.run_list.search.setText("failed")  # a status, matched case-insensitively
+    window.run_list.query_bar.set_text("failed")  # a status, matched case-insensitively
     assert window.run_list.proxy.rowCount() == 1
     assert window.run_list.proxy.index(0, 0).data() == "second_run"
 
-    window.run_list.search.clear()
+    window.run_list.query_bar.set_text("")
     assert window.run_list.proxy.rowCount() == 3
 
 
@@ -74,10 +74,26 @@ def test_status_bar_shows_resolved_paths_and_id(qtbot, project_dir, project_id):
     window = MainWindow(project)
     qtbot.addWidget(window)
 
-    shown = " | ".join(label.text() for label in window.statusBar().findChildren(QLabel))
-    assert str(project.root) in shown
-    assert str(project.db_path) in shown
+    labels = window.statusBar().findChildren(QLabel)
+    shown = " | ".join(label.text() for label in labels)
+    tips = " | ".join(label.toolTip() for label in labels)
+    assert str(project.root) in shown  # not under the home folder here, so whole
+    assert ".sillon/database.sql" in shown  # inside the project: said relative to it
+    assert str(project.db_path) in tips  # and whole on hover
     assert project_id in shown
+    assert "read-only" in shown
+
+
+def test_a_database_outside_its_project_is_shown_whole(qtbot, project_dir, tmp_path):
+    import dataclasses
+
+    project = open_project(project_dir)
+    elsewhere = dataclasses.replace(project, db_path=tmp_path / "elsewhere" / "database.sql")
+    window = MainWindow(elsewhere)
+    qtbot.addWidget(window)
+
+    shown = " | ".join(label.text() for label in window.statusBar().findChildren(QLabel))
+    assert str(elsewhere.db_path) in shown
 
 
 def test_a_failed_load_is_shown_not_swallowed(qtbot, project_dir, monkeypatch):

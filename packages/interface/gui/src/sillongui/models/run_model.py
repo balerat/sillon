@@ -1,11 +1,15 @@
 """The run list, as a Qt item model."""
 
+from datetime import datetime
+
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QFont, QStandardItem, QStandardItemModel
+from PySide6.QtGui import QBrush, QStandardItem, QStandardItemModel
 
 from sillongui import theme
 
-__all__ = ["COLUMNS", "UUID_ROLE", "SORT_ROLE", "build_run_model", "format_runtime"]
+__all__ = [
+    "COLUMNS", "UUID_ROLE", "SORT_ROLE", "build_run_model", "format_date", "format_runtime",
+]
 
 # (header, key in a `get_project_context` run card)
 COLUMNS = [
@@ -54,27 +58,79 @@ def _item(value, text=None) -> QStandardItem:
     return item
 
 
+def format_date(stamp, relative: bool = False, now: datetime | None = None) -> str:
+    """`2026-10-01-15:11:17` as `2026-10-01  15:11`: the seconds are noise in a list.
+
+    `relative` says how long ago instead (`just now`, `5 min ago`, `3 h ago`,
+    `yesterday`, `4 days ago`), for the last week; older runs keep their date.
+    """
+    text = str(stamp or "")
+    if len(text) < 16 or text[10] != "-":
+        return text
+    if relative:
+        try:
+            when = datetime.strptime(text[:19], "%Y-%m-%d-%H:%M:%S")
+        except ValueError:
+            when = None
+        if when is not None:
+            ago = _ago(when, now or datetime.now())
+            if ago:
+                return ago
+    return f"{text[:10]}  {text[11:16]}"
+
+
+def _ago(when: datetime, now: datetime) -> str:
+    seconds = (now - when).total_seconds()
+    if seconds < 0:
+        return ""  # a clock elsewhere is ahead: the date says it best
+    if seconds < 60:
+        return "just now"
+    if seconds < 3600:
+        return f"{int(seconds // 60)} min ago"
+    if seconds < 86400 and when.date() == now.date():
+        return f"{int(seconds // 3600)} h ago"
+    days = (now.date() - when.date()).days
+    if days == 1:
+        return "yesterday"
+    if days < 7:
+        return f"{days} days ago"
+    return ""
+
+
 def _style_row(row, status) -> None:
-    """The CLI's run table: bold names, coloured status, dim time, foam counts."""
-    bold = QFont()
-    bold.setBold(True)
-    row[0].setFont(bold)
-    row[1].setFont(bold)
-    row[1].setForeground(QBrush(theme.status_color(status)))
-    for item in row[2:4]:  # Date, Runtime
+    """Calm by default: the eye goes to the name and to what failed.
+
+    The status is a dot in its colour; its text stays quiet unless the run
+    went wrong. Dates, runtimes and counts are secondary, so dim.
+    """
+    color = theme.status_color(status)
+    row[1].setIcon(theme.dot(color))
+    row[1].setText(str(status or "").capitalize())
+    failed = str(status) in theme.FAILED_STATUSES
+    row[1].setForeground(QBrush(color if failed else theme.color("dim")))
+    for item in row[2:]:  # Date, Runtime, Params, Assets
         item.setForeground(QBrush(theme.color("dim")))
-    for item in row[4:]:  # Params, Assets
-        item.setForeground(QBrush(theme.color("foam")))
-        item.setTextAlignment(Qt.AlignCenter)
+    for item in row[4:]:
+        item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    row[2].setToolTip(str(row[2].data(SORT_ROLE)))
 
 
-def build_run_model(runs: list[dict], parent=None) -> QStandardItemModel:
+def build_run_model(runs: list[dict], parent=None, relative_dates=False) -> QStandardItemModel:
     """One row per run card, in the order given."""
+    now = datetime.now()
+    formats = {
+        "runtime": format_runtime,
+        "timestamp": lambda stamp: format_date(stamp, relative_dates, now),
+    }
     model = QStandardItemModel(0, len(COLUMNS), parent)
     model.setHorizontalHeaderLabels([header for header, _ in COLUMNS])
+    for column in (4, 5):  # counts: right-aligned, headers with them
+        model.setHeaderData(
+            column, Qt.Horizontal, Qt.AlignRight | Qt.AlignVCenter, Qt.TextAlignmentRole
+        )
     for run in runs:
         row = [
-            _item(run.get(key, ""), format_runtime(run.get(key)) if key == "runtime" else None)
+            _item(run.get(key, ""), formats[key](run.get(key)) if key in formats else None)
             for _, key in COLUMNS
         ]
         row[0].setData(run["uuid"], UUID_ROLE)

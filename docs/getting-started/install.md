@@ -11,7 +11,11 @@ library. There is no server to configure and no account to create.
 
 ```bash
 pip install "sillon[analysis]"   # + pandas, for to_dataframe()
+pip install "sillon[gui]"        # + Qt and silx, for `sillon gui`
 ```
+
+The [desktop browser](../guide/gui.md) is an extra because it pulls in Qt,
+which a machine that only logs runs does not need.
 
 Figures need `matplotlib`, which sillon does not install for you — if you are
 plotting, you already have it.

@@ -94,7 +94,6 @@ class DataView(QWidget):
         # A viewer: no dropping files in, no rearranging them.
         model.setFileDropEnabled(False)
         model.setFileMoveEnabled(False)
-        self.tree.setAlternatingRowColors(True)
         # Name, type and shape; silx's value/description/node/link columns
         # only squeeze those three into clipping.
         self.tree.header().setSections(
@@ -107,7 +106,7 @@ class DataView(QWidget):
         self.viewer.displayedViewChanged.connect(lambda *_: theme.style_plots(self.viewer))
         self.tree.selectionModel().selectionChanged.connect(self._show_selected_node)
 
-        splitter = QSplitter(Qt.Horizontal)
+        splitter = QSplitter(Qt.Horizontal, objectName="inner")
         splitter.addWidget(self.tree)
         viewer_pane = QWidget()
         viewer_layout = QVBoxLayout(viewer_pane)

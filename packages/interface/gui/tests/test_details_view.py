@@ -1,5 +1,13 @@
 import h5py
-from sillongui_fixtures import open_window, project_dir, project_id, runs, select_runs, source  # noqa: F401  (fixtures)
+from sillongui_fixtures import (  # noqa: F401  (fixtures)
+    open_window,
+    private_settings,
+    project_dir,
+    project_id,
+    runs,
+    select_runs,
+    source,
+)
 
 import sillongui.project as project_module
 from sillongui.project import glob_path

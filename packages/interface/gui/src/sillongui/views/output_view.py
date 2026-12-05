@@ -104,7 +104,6 @@ class DiffView(QWidget):
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["", "Baseline", "Target", "Change"])
         self.tree.setUniformRowHeights(True)
-        self.tree.setAlternatingRowColors(True)
         self.tree.setRootIsDecorated(False)
         self.tree.header().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.tree.header().setStretchLastSection(True)
@@ -117,7 +116,7 @@ class DiffView(QWidget):
         )
         self._highlighter = _DiffHighlighter(self.source_diff.document())
 
-        splitter = QSplitter(Qt.Vertical)
+        splitter = QSplitter(Qt.Vertical, objectName="inner")
         splitter.addWidget(self.tree)
         splitter.addWidget(self.source_diff)
         splitter.setSizes([400, 150])
@@ -213,7 +212,7 @@ class OutputView(QWidget):
         self.log_view.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
         self.log_view.setPlaceholderText("Command results and errors appear here.")
 
-        splitter = QSplitter(Qt.Vertical)
+        splitter = QSplitter(Qt.Vertical, objectName="inner")
         splitter.addWidget(self.diff_view)
         splitter.addWidget(self.log_view)
         splitter.setSizes([500, 120])

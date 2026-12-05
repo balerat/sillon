@@ -2,6 +2,7 @@ from PySide6.QtGui import QFont, QTextCharFormat
 from sillongui_fixtures import (  # noqa: F401  (fixtures)
     HELPER,
     open_window,
+    private_settings,
     project_dir,
     project_id,
     runs,

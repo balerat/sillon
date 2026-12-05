@@ -24,6 +24,7 @@ import silloncli.commands.export as export
 import silloncli.commands.import_cmd as import_cmd
 import silloncli.commands.init as init
 import silloncli.commands.check as check
+import silloncli.commands.gui as gui
 
 from silloncommon import __version__, registry
 from silloncommon.project_config import find_project_root
@@ -53,6 +54,7 @@ COMMAND_LIST = {
     "import": import_cmd,
     "init": init,
     "check": check,
+    "gui": gui,
 }
 
 

@@ -1,19 +1,38 @@
 """Shared fixtures. Not a conftest: pyapi tests import their own `conftest`
 by name, and a second module called that shadows it under `make test`."""
 
+import tempfile
+
 import h5py
 import numpy as np
 import pytest
 import toml
-from PySide6.QtCore import QItemSelectionModel
+from PySide6.QtCore import QItemSelectionModel, QSettings
 from silloncommon.codeversion import source_hash
 from silloncommon.database import FigureTable, SimulationTable, sqlite_url
 from silloncommon.source_store import store_source
 from sqlmodel import Session, SQLModel, create_engine
 
+from sillongui import preferences
 from sillongui.models.run_model import UUID_ROLE
 from sillongui.project import open_project
 from sillongui.views.main_window import MainWindow
+
+# The GUI's settings file, never the user's: for the whole session as soon as
+# any test imports this, and a fresh one per test with `private_settings`.
+QSettings.setPath(
+    QSettings.IniFormat, QSettings.UserScope, tempfile.mkdtemp(prefix="sillongui-settings-")
+)
+
+
+@pytest.fixture(autouse=True)
+def private_settings(tmp_path):
+    """Each test its own settings file (autouse where imported)."""
+    QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(tmp_path / "settings"))
+    preferences._current = None
+    yield
+    preferences._current = None
+
 
 PROJECT_ID = "9c0ffee0-0000-4000-8000-000000000001"
 SOURCE = "import sillonpy as sp\nprint('hello')\n"

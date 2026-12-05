@@ -1,6 +1,6 @@
 import pytest
 from PySide6.QtCore import Qt, QUrl
-from sillongui_fixtures import open_window, project_dir, runs, select_runs  # noqa: F401  (fixtures)
+from sillongui_fixtures import open_window, private_settings, project_dir, runs, select_runs  # noqa: F401  (fixtures)
 
 import sillongui.views.figure_view as figure_module
 from sillongui.views.figure_view import FigureView, read_image

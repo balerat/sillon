@@ -41,15 +41,12 @@ class ValueTable(QTableWidget):
         self.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.setTextElideMode(Qt.ElideMiddle)
         self.setWordWrap(False)
-        self.setAlternatingRowColors(True)
         self.setShowGrid(False)
 
     def set_rows(self, rows) -> None:
         self.setRowCount(0)
         self.setRowCount(len(rows))
         dim = QBrush(theme.color("dim"))
-        bold = QFont()
-        bold.setBold(True)
         italic = QFont()
         italic.setItalic(True)
         for row, (name, value) in enumerate(rows):
@@ -63,9 +60,8 @@ class ValueTable(QTableWidget):
             elif isinstance(value, Exception):
                 cell.setText(f"error: {text}")
                 cell.setForeground(QBrush(theme.color("bad")))
-            # As the CLI's cards: bold dim labels, spray values.
+            # A key-value list: dim keys, the values in the reading colour.
             name_cell = QTableWidgetItem(str(name))
-            name_cell.setFont(bold)
             name_cell.setForeground(dim)
             self.setItem(row, 0, name_cell)
             self.setItem(row, 1, cell)

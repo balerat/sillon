@@ -115,7 +115,8 @@ class FigureView(QWidget):
         self.message = QLabel(alignment=Qt.AlignCenter, objectName="emptyState", wordWrap=True)
         self.image = _FittedImage()
         self.svg = QSvgWidget()
-        self.stack = QStackedWidget()
+        self.stack = QStackedWidget(objectName="figureStage")
+        self.stack.setAttribute(Qt.WA_StyledBackground)  # the card's colour, not the window's
         for page in (self.message, self.image, self.svg):
             self.stack.addWidget(page)
 
@@ -145,7 +146,7 @@ class FigureView(QWidget):
         right_layout.addWidget(self.stack, 1)
         right_layout.addWidget(self.footer)
 
-        splitter = QSplitter(Qt.Horizontal)
+        splitter = QSplitter(Qt.Horizontal, objectName="inner")
         splitter.addWidget(self.files)
         splitter.addWidget(right)
         splitter.setStretchFactor(1, 1)

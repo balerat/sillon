@@ -4,7 +4,14 @@ import zipfile
 import silloncore.diff
 from PySide6.QtWidgets import QMessageBox
 from silloncommon.database import SimulationTable, sqlite_url
-from sillongui_fixtures import open_window, project_dir, project_id, runs, select_runs  # noqa: F401  (fixtures)
+from sillongui_fixtures import (  # noqa: F401  (fixtures)
+    open_window,
+    private_settings,
+    project_dir,
+    project_id,
+    runs,
+    select_runs,
+)
 from sqlmodel import Session, create_engine
 
 import sillongui.project as project_module

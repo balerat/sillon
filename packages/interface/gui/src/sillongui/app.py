@@ -6,7 +6,7 @@ import sys
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from sillongui import theme
+from sillongui import preferences, theme
 from sillongui.project import open_project
 from sillongui.views.main_window import MainWindow
 
@@ -21,7 +21,7 @@ def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     app = QApplication(sys.argv[:1])
     app.setApplicationName("sillon")
-    theme.apply(app)
+    theme.apply(app, preferences.current())
 
     try:
         project = open_project(args.path)
@@ -33,6 +33,8 @@ def main(argv=None) -> int:
     logger.info("Project %s, database %s (read-only)", project.root, project.db_path)
     window = MainWindow(project)
     window.show()
+    window.raise_()  # in front, not behind the terminal it was started from
+    window.activateWindow()
     return app.exec()
 
 

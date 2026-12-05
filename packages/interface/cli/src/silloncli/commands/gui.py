@@ -1,0 +1,105 @@
+"""`sillon gui`: opens the desktop browser on this project, detached.
+
+The GUI runs as its own process, in its own session, with no terminal: the
+command returns at once, and closing the terminal leaves the window open.
+What the GUI prints (its log, any crash) goes to a log file instead, which the
+command names. `sillon-gui` is the same program attached to the terminal, for
+debugging.
+"""
+
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from silloncore.display import console
+
+# The log is kept to about this size: past it, it moves to `gui.log.1`.
+MAX_LOG_BYTES = 1024 * 1024
+
+# A GUI that cannot start (a broken install) fails within this, while a good
+# start takes longer: wait this long, no more, before saying it is open.
+EARLY_EXIT_SECONDS = 0.25
+
+
+def add_parser(command_subparser):
+    gui_parser = command_subparser.add_parser(
+        "gui",
+        help="Open the desktop browser on this project (returns at once; "
+        "closing the terminal leaves it open).",
+    )
+    gui_parser.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="A path inside the project to open (default: the current directory).",
+    )
+
+
+def log_path() -> Path:
+    """Where the detached GUI writes its log, by platform convention."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Logs" / "sillon" / "gui.log"
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        return base / "sillon" / "gui.log"
+    state = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
+    return Path(state) / "sillon" / "gui.log"
+
+
+def gui_installed() -> bool:
+    return all(importlib.util.find_spec(name) for name in ("sillongui", "PySide6", "silx"))
+
+
+def launch(path: Path, log: Path) -> subprocess.Popen:
+    """Starts `python -m sillongui path`, detached, its output into `log`."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    if log.exists() and log.stat().st_size > MAX_LOG_BYTES:
+        log.replace(log.with_name(log.name + ".1"))
+    options = {}
+    if os.name == "nt":
+        options["creationflags"] = (
+            subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        )
+    else:
+        options["start_new_session"] = True  # no SIGHUP when the terminal closes
+    with open(log, "ab") as out:
+        out.write(f"\n--- sillon gui {path}\n".encode())
+        out.flush()
+        return subprocess.Popen(
+            [sys.executable, "-m", "sillongui", str(path)],
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            cwd=str(path),
+            close_fds=True,
+            **options,
+        )
+
+
+def command(engine, storage_root, args):
+    """CLI GUI Command Handler"""
+    if not gui_installed():
+        console.print(
+            "[bold red]✖[/bold red] The GUI is not installed. "
+            "Install it with: [cyan]pip install 'sillon[gui]'[/cyan]"
+        )
+        return {"status": "error", "message": "sillongui is not installed"}
+
+    path = Path(args.get("path") or Path.cwd()).expanduser().resolve()
+    log = log_path()
+    process = launch(path, log)
+    try:
+        code = process.wait(timeout=EARLY_EXIT_SECONDS)
+    except subprocess.TimeoutExpired:
+        console.print(f"[bold green]✔[/bold green] Opening sillon for [cyan]{path}[/cyan]")
+        console.print(f"[dim]  log: {log}[/dim]")
+        return {"status": "success", "pid": process.pid, "log": str(log)}
+
+    # Gone already: say why, from the log, rather than leave the user waiting.
+    tail = log.read_text(errors="replace").strip().splitlines()[-8:]
+    console.print(f"[bold red]✖[/bold red] The GUI exited at once (code {code}):")
+    for line in tail:
+        console.print(f"  {line}", markup=False, highlight=False)
+    return {"status": "error", "code": code, "log": str(log)}

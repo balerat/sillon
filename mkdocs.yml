@@ -51,6 +51,7 @@ nav:
   - Guide:
       - Logging runs: guide/logging.md
       - Querying and analysis: guide/analysis.md
+      - The desktop browser: guide/gui.md
       - Code versions: guide/code-versions.md
       - Recipes: guide/recipes.md
       - Working with projects: guide/projects.md
