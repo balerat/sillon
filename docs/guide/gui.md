@@ -37,6 +37,19 @@ Like every `sillon` command, `sillon gui` finds the project by walking up from
 the directory you give it, so `analysis/` or `scripts/` work as well as the
 project root.
 
+### Several projects
+
+Each window shows one project. To look at another, open another window:
+
+```bash
+sillon projects                         # where your projects are
+sillon gui ~/projects/lattice
+sillon gui ~/projects/sweep             # a second window, beside the first
+```
+
+Windows are independent: close one and the others stay. They share one saved
+layout, the last window closed's, which the next window opens with.
+
 `sillon-gui` is the same program without the detaching: it keeps the terminal
 and prints its log there. Use it when something goes wrong. The detached
 window writes its log to a file instead, which `sillon gui` names when it
@@ -145,7 +158,7 @@ On Linux and Windows, read Ctrl for ⌘.
 | F2 | rename the selected run |
 | ⌘⌫ or Delete | delete the selected runs (when the run list has focus) |
 | ⌘R (F5 on Windows) | refresh |
-| ⌃⌘S | show or hide the run list |
+| ⌃⌘S (Ctrl+B on Linux and Windows) | show or hide the run list |
 | ⌘/ | show or hide the status bar |
 | ⌘+, ⌘−, ⌘0 | bigger text, smaller text, actual size |
 | ⌘, | settings |
@@ -163,8 +176,9 @@ elsewhere) changes the look as you go:
   older than a week keep their date.
 - **Layout**: reopen with the last window size, panes, tab and sort order.
 
-Settings belong to the GUI, not to a project. They are kept in your user
-settings folder (`~/.config/sillon/sillon-gui.ini` on macOS and Linux).
+Settings belong to the GUI, not to a project. They are kept in
+`~/.config/sillon/sillon-gui.ini` on macOS and Linux, and in
+`%APPDATA%\sillon\sillon-gui.ini` on Windows.
 
 ## Troubleshooting
 
@@ -172,10 +186,12 @@ settings folder (`~/.config/sillon/sillon-gui.ini` on macOS and Linux).
 Usually a package is missing or broken. Reinstall with
 `pip install "sillon[gui]"`, or run `sillon-gui` to see the whole error.
 
-**Nothing appears.** Look at the log named above. On a machine without a
-display (a cluster node over SSH), there is nowhere for the window to go: run
-it on your own machine on a copy of the project, or bring the runs over with
-[`sillon export`](transfer.md).
+**Nothing appears.** Look at the log named above.
+
+**`sillon gui` says there is no display.** On Linux a window needs an X11 or
+Wayland session, and a plain SSH login to a cluster has neither. Connect with
+`ssh -X` to send the window to your own screen, or bring the runs over with
+[`sillon export`](transfer.md) and open them locally.
 
 **The run list looks out of date.** Press ⌘R. The window reads the project
 when it opens and after its own commands, not as other processes write to it.

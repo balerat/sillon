@@ -156,16 +156,28 @@ DENSITIES = {  # (row padding, header padding, side list padding)
 }
 
 
-def stylesheet(zoom: int = 100, density: str = "comfortable", opacity: float = 1.0) -> str:
+def stylesheet(
+    zoom: int = 100,
+    density: str = "comfortable",
+    opacity: float = 1.0,
+    base_px: int = 13,
+    code_pt: float = 12,
+) -> str:
     """The application's style sheet for a text size, a row density and a
     window opacity (below 1 on a translucent window, where the system's blur
-    shows through the window's background and the run list's card)."""
+    shows through the window's background and the run list's card).
+
+    Sizes are written for macOS's 13 px system font and follow the system's
+    own (`base_px`: 12 px on Windows, often 13-15 px on Linux), so small print
+    stays smaller than body text everywhere. `code_pt` is the code's size at
+    100 %.
+    """
     row, header, side = DENSITIES.get(density, DENSITIES["comfortable"])
 
     def px(size):
-        return f"{round(size * zoom / 100)}px"
+        return f"{round(size * base_px / 13 * zoom / 100)}px"
 
-    code_pt = round(12 * zoom / 100)
+    code_pt = round(code_pt * zoom / 100, 1)
     if opacity < 1:
         # Glass: one tint over the blur for the whole window, and the cards a
         # faint lift on it, so the blur shows evenly through everything. What
@@ -394,9 +406,19 @@ def apply(app: QApplication, preferences=None) -> None:
     density = getattr(preferences, "density", "comfortable")
     opacity = getattr(preferences, "effective_opacity", 1.0)
     _OPACITY[0] = opacity
-    base = _BASE_POINTS.setdefault(id(app), app.font().pointSizeF())
+    if id(app) not in _BASE_POINTS:  # the system's sizes, before any zoom
+        from PySide6.QtGui import QFontDatabase, QFontInfo
+
+        fixed = QFontDatabase.systemFont(QFontDatabase.FixedFont).pointSizeF()
+        base_pt = app.font().pointSizeF()
+        _BASE_POINTS[id(app)] = (
+            base_pt,
+            QFontInfo(app.font()).pixelSize() or 13,
+            max(fixed, base_pt - 1),  # macOS: 11 pt fixed, 13 pt text -> 12 pt code
+        )
+    base_pt, base_px, code_pt = _BASE_POINTS[id(app)]
     font = app.font()
-    font.setPointSizeF(base * zoom / 100)
+    font.setPointSizeF(base_pt * zoom / 100)
     app.setFont(font)
     if app.style().name().lower() != "fusion":
         app.setStyle("Fusion")  # the native macOS style ignores most of a palette
@@ -404,7 +426,7 @@ def apply(app: QApplication, preferences=None) -> None:
     # the native dialogs (the file picker) to match the app.
     app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
     app.setPalette(_palette())
-    app.setStyleSheet(stylesheet(zoom, density, opacity))
+    app.setStyleSheet(stylesheet(zoom, density, opacity, base_px, code_pt))
     # Curves in the palette's order of emphasis; images in a perceptual map
     # that reads on a dark background (silx defaults to gray).
     silx_config.DEFAULT_PLOT_CURVE_COLORS = [

@@ -1,4 +1,5 @@
 import hashlib
+from pathlib import Path
 
 import pytest
 from PySide6.QtWidgets import QLabel, QMessageBox
@@ -78,7 +79,7 @@ def test_status_bar_shows_resolved_paths_and_id(qtbot, project_dir, project_id):
     shown = " | ".join(label.text() for label in labels)
     tips = " | ".join(label.toolTip() for label in labels)
     assert str(project.root) in shown  # not under the home folder here, so whole
-    assert ".sillon/database.sql" in shown  # inside the project: said relative to it
+    assert str(Path(".sillon") / "database.sql") in shown  # inside: said relative to it
     assert str(project.db_path) in tips  # and whole on hover
     assert project_id in shown
     assert "read-only" in shown
@@ -121,3 +122,21 @@ def test_runtime_reads_well_and_sorts_by_value(qtbot, project_dir):
     window.run_list.view.sortByColumn(4, main_window.Qt.AscendingOrder)  # Params: 1, 3, 3
     counts = [window.run_list.proxy.index(row, 4).data() for row in range(3)]
     assert counts == ["1", "3", "3"]
+
+
+def test_home_paths_are_shortened_in_the_platforms_separators(monkeypatch, tmp_path):
+    monkeypatch.setattr(main_window.Path, "home", lambda: tmp_path)
+    assert main_window._home_short(tmp_path / "code" / "lattice") == str(
+        Path("~") / "code" / "lattice"
+    )
+    assert main_window._home_short(tmp_path) == "~"
+    elsewhere = tmp_path.parent / "other"
+    assert main_window._home_short(elsewhere) == str(elsewhere)
+
+
+def test_a_missing_standard_key_falls_back(qtbot):
+    from PySide6.QtGui import QKeySequence
+
+    empty = QKeySequence()
+    assert main_window._key(empty, "Ctrl+,") == QKeySequence("Ctrl+,")
+    assert main_window._key(QKeySequence("Ctrl+D"), "Ctrl+,") == QKeySequence("Ctrl+D")

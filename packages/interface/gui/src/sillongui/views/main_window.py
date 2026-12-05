@@ -193,7 +193,8 @@ class MainWindow(QMainWindow):
         # shortcuts are where a Mac user looks for them.
         bar = self.menuBar()
         file_menu = bar.addMenu("&File")
-        settings = file_menu.addAction("Settings…", QKeySequence.Preferences)
+        # Windows has no standard key for this; Ctrl+, is the common one.
+        settings = file_menu.addAction("Settings…", _key(QKeySequence.Preferences, "Ctrl+,"))
         settings.setMenuRole(QAction.PreferencesRole)  # macOS: the app menu, ⌘,
         settings.triggered.connect(lambda: SettingsDialog.open_for(self))
         file_menu.addSeparator()
@@ -219,7 +220,11 @@ class MainWindow(QMainWindow):
             act.setEnabled(name not in PLANNED)
             act.triggered.connect(lambda _=False, index=index: self.tabs.setCurrentIndex(index))
         view_menu.addSeparator()
-        self.show_runs_action = view_menu.addAction("Show Run List", QKeySequence("Ctrl+Meta+S"))
+        # ⌃⌘S is the Mac's sidebar key; Ctrl+Meta (the Windows/Super key) is
+        # the desktop's own elsewhere, so there it is Ctrl+B, as in editors.
+        self.show_runs_action = view_menu.addAction(
+            "Show Run List", QKeySequence("Ctrl+Meta+S" if IS_MAC else "Ctrl+B")
+        )
         self.show_runs_action.setCheckable(True)
         self.show_runs_action.setChecked(True)
         self.show_runs_action.toggled.connect(self.run_list.setVisible)
@@ -646,14 +651,24 @@ class MainWindow(QMainWindow):
         show_error(self, message, details)
 
 
+def _key(standard, fallback: str) -> QKeySequence:
+    """A platform's standard key, or `fallback` where it has none."""
+    key = QKeySequence(standard)
+    return key if not key.isEmpty() else QKeySequence(fallback)
+
+
 def _flag(value) -> bool:
     return value if isinstance(value, bool) else str(value).lower() in ("true", "1")
 
 
 def _home_short(path) -> str:
-    home = str(Path.home())
-    text = str(path)
-    return "~" + text[len(home):] if text == home or text.startswith(home + "/") else text
+    """`~/rest` for a path under the home folder, in the platform's separators."""
+    path, home = Path(path), Path.home()
+    try:
+        rest = path.relative_to(home)
+    except ValueError:
+        return str(path)
+    return "~" if rest == Path() else str(Path("~") / rest)
 
 
 def _icon_label(name: str) -> QLabel:

@@ -7,6 +7,7 @@ command names. `sillon-gui` is the same program attached to the terminal, for
 debugging.
 """
 
+import contextlib
 import importlib.util
 import os
 import subprocess
@@ -52,11 +53,38 @@ def gui_installed() -> bool:
     return all(importlib.util.find_spec(name) for name in ("sillongui", "PySide6", "silx"))
 
 
+def no_display_reason() -> str | None:
+    """Why a window cannot open here, if that is known before trying.
+
+    On Linux and the BSDs a window needs an X11 or Wayland display: over a
+    plain SSH session there is none, and Qt would abort after its imports,
+    too late for the early-exit check to see.
+    """
+    if sys.platform in ("darwin", "win32") or os.environ.get("QT_QPA_PLATFORM"):
+        return None
+    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        return None
+    return "there is no display here (no DISPLAY or WAYLAND_DISPLAY)"
+
+
+def interpreter() -> str:
+    """The Python to run the GUI with: on Windows `pythonw.exe`, which opens
+    no console window, where it sits beside `python.exe`."""
+    if os.name == "nt":
+        windowed = Path(sys.executable).with_name("pythonw.exe")
+        if windowed.exists():
+            return str(windowed)
+    return sys.executable
+
+
 def launch(path: Path, log: Path) -> subprocess.Popen:
     """Starts `python -m sillongui path`, detached, its output into `log`."""
     log.parent.mkdir(parents=True, exist_ok=True)
     if log.exists() and log.stat().st_size > MAX_LOG_BYTES:
-        log.replace(log.with_name(log.name + ".1"))
+        # On Windows another window may still write to it: rotate next time.
+        with contextlib.suppress(OSError):
+            log.replace(log.with_name(log.name + ".1"))
+
     options = {}
     if os.name == "nt":
         options["creationflags"] = (
@@ -68,7 +96,7 @@ def launch(path: Path, log: Path) -> subprocess.Popen:
         out.write(f"\n--- sillon gui {path}\n".encode())
         out.flush()
         return subprocess.Popen(
-            [sys.executable, "-m", "sillongui", str(path)],
+            [interpreter(), "-m", "sillongui", str(path)],
             stdin=subprocess.DEVNULL,
             stdout=out,
             stderr=subprocess.STDOUT,
@@ -86,6 +114,14 @@ def command(engine, storage_root, args):
             "Install it with: [cyan]pip install 'sillon[gui]'[/cyan]"
         )
         return {"status": "error", "message": "sillongui is not installed"}
+
+    reason = no_display_reason()
+    if reason:
+        console.print(
+            f"[bold red]✖[/bold red] Cannot open a window: {reason}. "
+            "Run it on your own machine, or connect with `ssh -X`."
+        )
+        return {"status": "error", "message": reason}
 
     path = Path(args.get("path") or Path.cwd()).expanduser().resolve()
     log = log_path()

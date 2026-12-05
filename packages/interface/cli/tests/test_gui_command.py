@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 import silloncli.commands.gui as gui
@@ -32,6 +33,7 @@ def launched(tmp_path, monkeypatch):
     monkeypatch.setattr(gui.subprocess, "Popen", popen)
     monkeypatch.setattr(gui, "log_path", lambda: tmp_path / "logs" / "gui.log")
     monkeypatch.setattr(gui, "gui_installed", lambda: True)
+    monkeypatch.setattr(gui, "no_display_reason", lambda: None)
     return started
 
 
@@ -40,7 +42,7 @@ def test_the_gui_starts_detached_with_its_output_in_a_log(launched, tmp_path):
 
     assert result["status"] == "success" and result["pid"] == 4242
     (process,) = launched
-    assert process.args == [sys.executable, "-m", "sillongui", str(tmp_path.resolve())]
+    assert process.args == [gui.interpreter(), "-m", "sillongui", str(tmp_path.resolve())]
     assert process.options["stdin"] is subprocess.DEVNULL  # nothing waits on the terminal
     assert process.options["stderr"] is subprocess.STDOUT
     if sys.platform != "win32":
@@ -74,3 +76,41 @@ def test_a_big_log_is_rotated(launched, tmp_path):
     gui.command(None, None, {"path": str(tmp_path)})
     assert (tmp_path / "logs" / "gui.log.1").stat().st_size > gui.MAX_LOG_BYTES
     assert log.stat().st_size < 1000
+
+
+def test_no_display_is_said_before_launching(launched, monkeypatch):
+    monkeypatch.setattr(gui, "no_display_reason", lambda: "there is no display here")
+    result = gui.command(None, None, {"path": None})
+    assert result["status"] == "error" and launched == []
+
+
+def test_a_display_is_needed_only_where_x11_or_wayland_provide_it(monkeypatch):
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(gui.sys, "platform", "linux")
+    assert "no display" in gui.no_display_reason()
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    assert gui.no_display_reason() is None
+    monkeypatch.setattr(gui.sys, "platform", "win32")
+    monkeypatch.delenv("WAYLAND_DISPLAY")
+    assert gui.no_display_reason() is None
+
+
+def test_windows_runs_the_gui_without_a_console(tmp_path, monkeypatch):
+    (tmp_path / "python.exe").write_text("")
+    (tmp_path / "pythonw.exe").write_text("")
+    monkeypatch.setattr(gui, "os", SimpleNamespace(name="nt"))  # the module's view only
+    monkeypatch.setattr(gui.sys, "executable", str(tmp_path / "python.exe"))
+    assert gui.interpreter() == str(tmp_path / "pythonw.exe")
+
+
+def test_a_log_held_open_elsewhere_is_rotated_later(launched, tmp_path, monkeypatch):
+    log = tmp_path / "logs" / "gui.log"
+    log.parent.mkdir()
+    log.write_bytes(b"x" * (gui.MAX_LOG_BYTES + 1))
+
+    def locked(self, target):
+        raise PermissionError("in use by another process")  # as on Windows
+
+    monkeypatch.setattr(gui.Path, "replace", locked)
+    assert gui.command(None, None, {"path": str(tmp_path)})["status"] == "success"
